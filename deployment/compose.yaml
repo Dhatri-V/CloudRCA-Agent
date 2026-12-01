@@ -41,8 +41,6 @@ services:
       context: ..
       dockerfile: deployment/Dockerfile
       target: worker
-      args:
-        JCODE_SHA256: ${JCODE_SHA256:?set JCODE_SHA256 from the JCode release SHA256SUMS}
     env_file: ../.env
     environment:
       <<: *app-env

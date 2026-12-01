@@ -8,7 +8,10 @@ RUN pip install uv==0.12.19
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 # sentence-transformers (and torch) is only used by the offline knowledge refresh, never by these services.
-RUN uv export --frozen --no-dev --extra aws --no-hashes --no-emit-project --prune sentence-transformers -o requirements.txt \
+# Long timeout, few parallel downloads and a cache mount: slow connections finish, and a retry keeps what already downloaded.
+ENV UV_HTTP_TIMEOUT=300 UV_CONCURRENT_DOWNLOADS=3 UV_LINK_MODE=copy
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv export --frozen --no-dev --extra aws --no-hashes --no-emit-project --prune sentence-transformers -o requirements.txt \
  && uv pip install --system -r requirements.txt
 COPY README.md ./
 COPY src ./src
@@ -36,7 +39,7 @@ CMD ["streamlit", "run", "streamlit_app.py", "--server.port=8501", "--server.add
 FROM base AS worker
 # JCode CLI (https://github.com/1jehuang/jcode), pinned by version and SHA-256 from the release's SHA256SUMS.
 ARG JCODE_VERSION=v0.88.0
-ARG JCODE_SHA256
+ARG JCODE_SHA256=b69e3b995f244745925f3e3c371bf41e8f90c1ab9adfe36c3d6ef2e40b763994
 ADD --checksum=sha256:${JCODE_SHA256} \
     https://github.com/1jehuang/jcode/releases/download/${JCODE_VERSION}/jcode-linux-aarch64.tar.gz /tmp/jcode.tar.gz
 RUN mkdir /tmp/jcode \

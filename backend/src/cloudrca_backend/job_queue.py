@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -30,7 +31,8 @@ class SqsJobQueue:
 
     def __init__(self, queue_url: str, client: Any | None = None) -> None:
         if client is None:
-            client = importlib.import_module("boto3").client("sqs")  # boto3 comes with the "aws" extra
+            region = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION")  # boto3 itself only reads the second
+            client = importlib.import_module("boto3").client("sqs", region_name=region)  # boto3 comes with the "aws" extra
         self.queue_url = queue_url
         self.client = client
 
