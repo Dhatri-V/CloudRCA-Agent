@@ -42,6 +42,7 @@ services:
       dockerfile: deployment/Dockerfile
       target: worker
     env_file: ../.env
+    stop_grace_period: 30s # longer than the 20 s queue long poll, so a stopping worker can hand its job back
     environment:
       <<: *app-env
       CLOUDRCA_JCODE_BINARY: jcode
@@ -49,8 +50,12 @@ services:
       CLOUDRCA_DATA_DIR: /app/data
       CLOUDRCA_KNOWLEDGE_DIR: /app/knowledge
       CLOUDRCA_ROUTING_CONFIG: /app/config/routing/aiops2025.yaml
-      # Reach Ollama running on the Mac itself, if the specialists use it.
-      CLOUDRCA_QWEN_BASE_URL: ${CLOUDRCA_QWEN_BASE_URL_DOCKER:-http://host.docker.internal:11434/v1}
+      # Reach Ollama running on the Mac itself. JCode allows plain http only for localhost or a private IP,
+      # so use Docker Desktop's fixed host address rather than the host.docker.internal name.
+      CLOUDRCA_QWEN_BASE_URL: ${CLOUDRCA_QWEN_BASE_URL_DOCKER:-http://192.168.65.254:11434/v1}
+      # The runtime requires a key for any non-localhost provider; Ollama ignores it, so a placeholder is enough.
+      CLOUDRCA_QWEN_API_KEY_ENV: OLLAMA_API_KEY
+      OLLAMA_API_KEY: ollama-local-placeholder
     depends_on:
       postgres: { condition: service_healthy }
       elasticmq: { condition: service_started }

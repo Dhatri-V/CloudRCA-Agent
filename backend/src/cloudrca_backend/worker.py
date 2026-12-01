@@ -33,6 +33,12 @@ def run_worker(
 ) -> None:
     while not should_stop():
         for job in queue.receive(wait_seconds):
+            if should_stop():
+                # Stop arrived during the long poll: hand the job straight back instead of
+                # leaving it invisible until the visibility timeout expires.
+                queue.release(job.receipt)
+                logger.info("analysis_job_released", job_id=job.job_id)
+                continue
             process(job, repository, runner, queue)
 
 

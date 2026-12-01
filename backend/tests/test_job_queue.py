@@ -14,6 +14,7 @@ class MemoryQueue:
 
     def __init__(self, fail_send: bool = False) -> None:
         self.fail_send, self.sent, self.deleted, self.pending = fail_send, [], [], []  # type: ignore[var-annotated]
+        self.released: list[str] = []
 
     def send(self, job_id: str) -> None:
         if self.fail_send:
@@ -27,6 +28,9 @@ class MemoryQueue:
 
     def delete(self, receipt: str) -> None:
         self.deleted.append(receipt)
+
+    def release(self, receipt: str) -> None:
+        self.released.append(receipt)
 
     def ready(self) -> bool:
         return True
@@ -45,7 +49,7 @@ def test_queue_mode_api_only_enqueues_and_worker_completes_the_job(tmp_path: Pat
     assert queue.sent == [job["job_id"]]
     assert client.get(f"/api/v1/analysis-jobs/{job['job_id']}").json()["status"] == "queued"  # the API did not run it
 
-    calls = iter([False, True])
+    calls = iter([False, False, True])  # loop check, check after receiving, loop check
     run_worker(JobRepository(database), finding_runner, queue, lambda: next(calls), wait_seconds=0)
     assert client.get(f"/api/v1/analysis-jobs/{job['job_id']}").json()["status"] == "completed"
     assert client.get(f"/api/v1/analysis-jobs/{job['job_id']}/artifacts").json()[0]["payload"] == {"from": "worker"}
@@ -73,6 +77,17 @@ def test_redelivered_running_job_is_marked_failed_not_run_twice(tmp_path: Path) 
     assert ran == [] and queue.deleted == ["r1"]
 
 
+def test_job_received_after_stop_is_handed_back_not_run(tmp_path: Path) -> None:
+    repository, queue = JobRepository(tmp_path / "api.sqlite3"), MemoryQueue()
+    job = repository.create({})
+    queue.send(job.job_id)
+    calls = iter([False, True, True])  # loop check, then stop arrives during the long poll
+    run_worker(repository, finding_runner, queue, lambda: next(calls), wait_seconds=0)
+    stored = repository.get(job.job_id)
+    assert stored is not None and stored.status is JobStatus.QUEUED
+    assert queue.released == [f"r-{job.job_id}"] and queue.deleted == []
+
+
 def test_malformed_message_is_dropped(tmp_path: Path) -> None:
     queue = MemoryQueue()
     process(QueuedJob("", "bad", receive_count=1), JobRepository(tmp_path / "api.sqlite3"), finding_runner, queue)
@@ -96,6 +111,9 @@ class FakeSqs:
     def delete_message(self, **kwargs: Any) -> None:
         self.calls.append(("delete", kwargs))
 
+    def change_message_visibility(self, **kwargs: Any) -> None:
+        self.calls.append(("visibility", kwargs))
+
     def get_queue_attributes(self, **kwargs: Any) -> None:
         raise ConnectionError("no network")
 
@@ -108,4 +126,6 @@ def test_sqs_queue_sends_only_the_job_id_and_parses_messages() -> None:
     assert queue.receive(5) == (QueuedJob("j1", "h1", 3), QueuedJob("", "h2", 1))
     queue.delete("h1")
     assert client.calls[-1] == ("delete", {"QueueUrl": "https://sqs.example/q", "ReceiptHandle": "h1"})
+    queue.release("h1")
+    assert client.calls[-1] == ("visibility", {"QueueUrl": "https://sqs.example/q", "ReceiptHandle": "h1", "VisibilityTimeout": 0})
     assert queue.ready() is False
