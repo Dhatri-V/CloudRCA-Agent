@@ -56,6 +56,8 @@ services:
       # The runtime requires a key for any non-localhost provider; Ollama ignores it, so a placeholder is enough.
       CLOUDRCA_QWEN_API_KEY_ENV: OLLAMA_API_KEY
       OLLAMA_API_KEY: ollama-local-placeholder
+      # Free models often need a second repair round to cite only real evidence IDs.
+      CLOUDRCA_MAIN_RCA_MAX_REPAIR_ATTEMPTS: ${CLOUDRCA_MAIN_RCA_MAX_REPAIR_ATTEMPTS_DOCKER:-2}
     depends_on:
       postgres: { condition: service_healthy }
       elasticmq: { condition: service_started }
