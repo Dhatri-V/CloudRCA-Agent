@@ -1,4 +1,4 @@
-"""Versioned FastAPI API with durable SQLite analysis jobs and artifacts."""
+"""Versioned FastAPI API with durable analysis jobs and artifacts (SQLite locally, PostgreSQL on AWS)."""
 
 from __future__ import annotations
 
@@ -7,17 +7,38 @@ import hashlib
 import json
 import os
 import shutil
-import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import structlog
 import uvicorn
 from fastapi import BackgroundTasks, Body, FastAPI, File, Header, HTTPException, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import (
+    Column,
+    Engine,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    MetaData,
+    Row,
+    Table,
+    Text,
+    create_engine,
+    event,
+    func,
+    insert,
+    select,
+    update,
+)
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.pool import NullPool
+
+from .job_queue import JobQueue
 
 logger = structlog.get_logger(__name__)
 SCHEMA_VERSION = 2
@@ -106,49 +127,85 @@ def default_runner(payload: dict[str, object]) -> AnalysisResult:
     return AnalysisResult(artifacts=((ArtifactKind.RUN, {"status": "completed"}),))
 
 
+metadata = MetaData()
+schema_versions = Table("schema_version", metadata, Column("version", Integer, primary_key=True, autoincrement=False))
+jobs_table = Table(
+    "analysis_jobs", metadata,
+    Column("job_id", Text, primary_key=True), Column("status", Text, nullable=False),
+    Column("created_at", Text, nullable=False), Column("updated_at", Text, nullable=False),
+    Column("payload", Text, nullable=False), Column("error", Text),
+)
+artifacts_table = Table(
+    "analysis_artifacts", metadata,
+    Column("artifact_id", Text, primary_key=True), Column("job_id", Text, ForeignKey("analysis_jobs.job_id"), nullable=False),
+    Column("kind", Text, nullable=False), Column("payload", Text, nullable=False),
+)
+uploads_table = Table(
+    "analysis_uploads", metadata,
+    Column("upload_id", Text, primary_key=True), Column("job_id", Text, ForeignKey("analysis_jobs.job_id"), nullable=False),
+    Column("filename", Text, nullable=False), Column("content_type", Text, nullable=False),
+    Column("content", LargeBinary, nullable=False), Column("sha256", Text, nullable=False),
+)
+datasets_table = Table(
+    "datasets", metadata,
+    Column("dataset_id", Text, primary_key=True), Column("idempotency_key", Text, unique=True),
+    Column("filename", Text, nullable=False), Column("content", LargeBinary, nullable=False),
+    Column("sha256", Text, nullable=False), Column("validation", Text, nullable=False),
+)
+requests_table = Table(
+    "analysis_requests", metadata,
+    Column("idempotency_key", Text, primary_key=True), Column("dataset_id", Text, nullable=False),
+    Column("job_id", Text, nullable=False),
+)
+
+
+def database_engine(database: Path | str) -> Engine:
+    """SQLite for a local file path; any SQLAlchemy URL (e.g. ``postgresql+psycopg://...``) otherwise."""
+    if isinstance(database, str) and "://" in database:
+        return create_engine(database, pool_pre_ping=True)
+    path = Path(database)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    engine = create_engine(f"sqlite:///{path}", poolclass=NullPool)
+
+    @event.listens_for(engine, "connect")
+    def _enable_foreign_keys(dbapi_connection: Any, _record: object) -> None:
+        dbapi_connection.execute("PRAGMA foreign_keys = ON")
+
+    return engine
+
+
+def _artifact(row: Row[Any]) -> Artifact:
+    return Artifact(artifact_id=str(row.artifact_id), job_id=str(row.job_id), kind=ArtifactKind(str(row.kind)), payload=json.loads(str(row.payload)))
+
+
+def _dataset(row: Row[Any]) -> Dataset:
+    return Dataset(dataset_id=str(row.dataset_id), filename=str(row.filename), sha256=str(row.sha256), validation=json.loads(str(row.validation)))
+
+
 class JobRepository:
-    def __init__(self, database: Path) -> None:
+    def __init__(self, database: Path | str) -> None:
         self.database = database
-        database.parent.mkdir(parents=True, exist_ok=True)
+        self.engine = database_engine(database)
         self.migrate()
 
     def migrate(self) -> None:
-        with self._connect() as connection:
-            connection.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY)")
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS analysis_jobs (job_id TEXT PRIMARY KEY, status TEXT NOT NULL, "
-                "created_at TEXT NOT NULL, updated_at TEXT NOT NULL, payload TEXT NOT NULL, error TEXT)"
-            )
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS analysis_artifacts (artifact_id TEXT PRIMARY KEY, job_id TEXT NOT NULL, "
-                "kind TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(job_id) REFERENCES analysis_jobs(job_id))"
-            )
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS analysis_uploads (upload_id TEXT PRIMARY KEY, job_id TEXT NOT NULL, "
-                "filename TEXT NOT NULL, content_type TEXT NOT NULL, content BLOB NOT NULL, sha256 TEXT NOT NULL, "
-                "FOREIGN KEY(job_id) REFERENCES analysis_jobs(job_id))"
-            )
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS datasets (dataset_id TEXT PRIMARY KEY, idempotency_key TEXT UNIQUE, "
-                "filename TEXT NOT NULL, content BLOB NOT NULL, sha256 TEXT NOT NULL, validation TEXT NOT NULL)"
-            )
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS analysis_requests (idempotency_key TEXT PRIMARY KEY, dataset_id TEXT NOT NULL, job_id TEXT NOT NULL)"
-            )
-            connection.execute("INSERT OR REPLACE INTO schema_version VALUES (?)", (SCHEMA_VERSION,))
+        metadata.create_all(self.engine)
+        with self.engine.begin() as connection:
+            if connection.execute(select(schema_versions.c.version).where(schema_versions.c.version == SCHEMA_VERSION)).first() is None:
+                connection.execute(insert(schema_versions).values(version=SCHEMA_VERSION))
 
     def create(self, payload: dict[str, object]) -> Job:
         now, job_id = datetime.now(UTC), str(uuid4())
-        with self._connect() as connection:
-            connection.execute(
-                "INSERT INTO analysis_jobs VALUES (?, ?, ?, ?, ?, ?)",
-                (job_id, JobStatus.QUEUED.value, now.isoformat(), now.isoformat(), json.dumps(payload), None),
-            )
+        with self.engine.begin() as connection:
+            connection.execute(insert(jobs_table).values(
+                job_id=job_id, status=JobStatus.QUEUED.value, created_at=now.isoformat(), updated_at=now.isoformat(),
+                payload=json.dumps(payload), error=None,
+            ))
         return Job(job_id=job_id, status=JobStatus.QUEUED, created_at=now, updated_at=now, payload=payload)
 
     def get(self, job_id: str) -> Job | None:
-        with self._connect() as connection:
-            row = connection.execute("SELECT * FROM analysis_jobs WHERE job_id = ?", (job_id,)).fetchone()
+        with self.engine.connect() as connection:
+            row = connection.execute(select(jobs_table).where(jobs_table.c.job_id == job_id)).first()
         return self._job(row) if row else None
 
     def transition(self, job_id: str, status: JobStatus, error: str | None = None) -> Job:
@@ -158,10 +215,9 @@ class JobRepository:
         if status not in TRANSITIONS.get(current.status, set()):
             raise ValueError(f"invalid transition {current.status.value} -> {status.value}")
         now = datetime.now(UTC)
-        with self._connect() as connection:
+        with self.engine.begin() as connection:
             connection.execute(
-                "UPDATE analysis_jobs SET status = ?, updated_at = ?, error = ? WHERE job_id = ?",
-                (status.value, now.isoformat(), error, job_id),
+                update(jobs_table).where(jobs_table.c.job_id == job_id).values(status=status.value, updated_at=now.isoformat(), error=error)
             )
         logger.info("analysis_job_transitioned", job_id=job_id, status=status.value)
         return self.get(job_id) or current
@@ -170,44 +226,46 @@ class JobRepository:
         if self.get(job_id) is None:
             raise KeyError(job_id)
         artifact = Artifact(artifact_id=str(uuid4()), job_id=job_id, kind=kind, payload=payload)
-        with self._connect() as connection:
-            connection.execute(
-                "INSERT INTO analysis_artifacts VALUES (?, ?, ?, ?)",
-                (artifact.artifact_id, job_id, kind.value, json.dumps(payload)),
-            )
+        with self.engine.begin() as connection:
+            connection.execute(insert(artifacts_table).values(
+                artifact_id=artifact.artifact_id, job_id=job_id, kind=kind.value, payload=json.dumps(payload)
+            ))
         return artifact
 
     def save_artifacts(self, job_id: str, items: tuple[tuple[ArtifactKind, dict[str, object]], ...]) -> int:
         """Persist one job's generated artifacts in a single transaction, so a failure stores none of them."""
         if self.get(job_id) is None:
             raise KeyError(job_id)
-        rows = [(str(uuid4()), job_id, kind.value, json.dumps(payload)) for kind, payload in items]
-        with self._connect() as connection:
-            connection.executemany("INSERT INTO analysis_artifacts VALUES (?, ?, ?, ?)", rows)
+        rows = [{"artifact_id": str(uuid4()), "job_id": job_id, "kind": kind.value, "payload": json.dumps(payload)} for kind, payload in items]
+        if rows:
+            with self.engine.begin() as connection:
+                connection.execute(insert(artifacts_table), rows)
         return len(rows)
 
     def artifacts(self, job_id: str) -> tuple[Artifact, ...]:
-        with self._connect() as connection:
+        with self.engine.connect() as connection:
             rows = connection.execute(
-                "SELECT * FROM analysis_artifacts WHERE job_id = ? ORDER BY artifact_id", (job_id,)
-            ).fetchall()
-        return tuple(
-            Artifact(artifact_id=str(row[0]), job_id=str(row[1]), kind=ArtifactKind(str(row[2])), payload=json.loads(str(row[3])))
-            for row in rows
-        )
+                select(artifacts_table).where(artifacts_table.c.job_id == job_id).order_by(artifacts_table.c.artifact_id)
+            ).all()
+        return tuple(_artifact(row) for row in rows)
 
     def query_artifacts(self, kind: ArtifactKind, offset: int, limit: int) -> tuple[tuple[Artifact, ...], int]:
-        with self._connect() as connection:
-            total = int(connection.execute("SELECT COUNT(*) FROM analysis_artifacts WHERE kind = ?", (kind.value,)).fetchone()[0])
-            rows = connection.execute(
-                "SELECT * FROM analysis_artifacts WHERE kind = ? ORDER BY artifact_id LIMIT ? OFFSET ?", (kind.value, limit, offset)
-            ).fetchall()
-        return tuple(Artifact(artifact_id=str(row[0]), job_id=str(row[1]), kind=ArtifactKind(str(row[2])), payload=json.loads(str(row[3]))) for row in rows), total
+        query = select(artifacts_table).where(artifacts_table.c.kind == kind.value).order_by(artifacts_table.c.artifact_id).offset(offset)
+        if limit >= 0:  # a negative limit means "no limit", as in SQLite's LIMIT -1
+            query = query.limit(limit)
+        with self.engine.connect() as connection:
+            total = int(connection.execute(
+                select(func.count()).select_from(artifacts_table).where(artifacts_table.c.kind == kind.value)
+            ).scalar_one())
+            rows = connection.execute(query).all()
+        return tuple(_artifact(row) for row in rows), total
 
     def artifact(self, kind: ArtifactKind, artifact_id: str) -> Artifact | None:
-        with self._connect() as connection:
-            row = connection.execute("SELECT * FROM analysis_artifacts WHERE kind = ? AND artifact_id = ?", (kind.value, artifact_id)).fetchone()
-        return Artifact(artifact_id=str(row[0]), job_id=str(row[1]), kind=ArtifactKind(str(row[2])), payload=json.loads(str(row[3]))) if row else None
+        with self.engine.connect() as connection:
+            row = connection.execute(
+                select(artifacts_table).where(artifacts_table.c.kind == kind.value, artifacts_table.c.artifact_id == artifact_id)
+            ).first()
+        return _artifact(row) if row else None
 
     def save_upload(self, job_id: str, filename: str, content_type: str, content: bytes) -> Upload:
         if self.get(job_id) is None:
@@ -218,92 +276,85 @@ class JobRepository:
             upload_id=str(uuid4()), job_id=job_id, filename=filename, content_type=content_type,
             size=len(content), sha256=hashlib.sha256(content).hexdigest(),
         )
-        with self._connect() as connection:
-            connection.execute(
-                "INSERT INTO analysis_uploads VALUES (?, ?, ?, ?, ?, ?)",
-                (upload.upload_id, job_id, filename, content_type, content, upload.sha256),
-            )
+        with self.engine.begin() as connection:
+            connection.execute(insert(uploads_table).values(
+                upload_id=upload.upload_id, job_id=job_id, filename=filename, content_type=content_type,
+                content=content, sha256=upload.sha256,
+            ))
         self.save_artifact(job_id, ArtifactKind.UPLOAD, upload.model_dump())
         return upload
 
     def upload_content(self, job_id: str, upload_id: str) -> tuple[Upload, bytes] | None:
-        with self._connect() as connection:
+        with self.engine.connect() as connection:
             row = connection.execute(
-                "SELECT upload_id, job_id, filename, content_type, content, sha256 FROM analysis_uploads "
-                "WHERE job_id = ? AND upload_id = ?",
-                (job_id, upload_id),
-            ).fetchone()
+                select(uploads_table).where(uploads_table.c.job_id == job_id, uploads_table.c.upload_id == upload_id)
+            ).first()
         if row is None:
             return None
-        content = bytes(row[4])
+        content = bytes(row.content)
         return Upload(
-            upload_id=str(row[0]), job_id=str(row[1]), filename=str(row[2]), content_type=str(row[3]),
-            size=len(content), sha256=str(row[5]),
+            upload_id=str(row.upload_id), job_id=str(row.job_id), filename=str(row.filename), content_type=str(row.content_type),
+            size=len(content), sha256=str(row.sha256),
         ), content
 
     def ready(self) -> bool:
         try:
-            with self._connect() as connection:
-                return connection.execute("SELECT version FROM schema_version").fetchone() == (SCHEMA_VERSION,)
-        except sqlite3.Error:
+            with self.engine.connect() as connection:
+                return connection.execute(select(func.max(schema_versions.c.version))).scalar() == SCHEMA_VERSION
+        except SQLAlchemyError:
             return False
 
     def create_dataset(self, filename: str, content: bytes, idempotency_key: str | None) -> Dataset:
         if idempotency_key:
-            with self._connect() as connection:
-                row = connection.execute(
-                    "SELECT dataset_id, filename, sha256, validation FROM datasets WHERE idempotency_key = ?", (idempotency_key,)
-                ).fetchone()
+            with self.engine.connect() as connection:
+                row = connection.execute(select(datasets_table).where(datasets_table.c.idempotency_key == idempotency_key)).first()
             if row:
-                return Dataset(dataset_id=str(row[0]), filename=str(row[1]), sha256=str(row[2]), validation=json.loads(str(row[3])))
+                return _dataset(row)
         validation = validate_dataset(filename, content)
         if not validation["valid"]:
             raise ValueError(str(validation["error"]))
         dataset = Dataset(dataset_id=str(uuid4()), filename=filename, sha256=hashlib.sha256(content).hexdigest(), validation=validation)
-        with self._connect() as connection:
-            connection.execute(
-                "INSERT INTO datasets VALUES (?, ?, ?, ?, ?, ?)",
-                (dataset.dataset_id, idempotency_key, filename, content, dataset.sha256, json.dumps(validation)),
-            )
+        with self.engine.begin() as connection:
+            connection.execute(insert(datasets_table).values(
+                dataset_id=dataset.dataset_id, idempotency_key=idempotency_key, filename=filename, content=content,
+                sha256=dataset.sha256, validation=json.dumps(validation),
+            ))
         return dataset
 
     def dataset_content(self, dataset_id: str) -> tuple[str, bytes] | None:
-        with self._connect() as connection:
-            row = connection.execute("SELECT filename, content FROM datasets WHERE dataset_id = ?", (dataset_id,)).fetchone()
-        return (str(row[0]), bytes(row[1])) if row else None
+        with self.engine.connect() as connection:
+            row = connection.execute(
+                select(datasets_table.c.filename, datasets_table.c.content).where(datasets_table.c.dataset_id == dataset_id)
+            ).first()
+        return (str(row.filename), bytes(row.content)) if row else None
 
     def dataset(self, dataset_id: str) -> Dataset | None:
-        with self._connect() as connection:
-            row = connection.execute("SELECT dataset_id, filename, sha256, validation FROM datasets WHERE dataset_id = ?", (dataset_id,)).fetchone()
-        return Dataset(dataset_id=str(row[0]), filename=str(row[1]), sha256=str(row[2]), validation=json.loads(str(row[3]))) if row else None
+        with self.engine.connect() as connection:
+            row = connection.execute(select(datasets_table).where(datasets_table.c.dataset_id == dataset_id)).first()
+        return _dataset(row) if row else None
 
     def analysis_request(self, dataset_id: str, idempotency_key: str | None) -> Job:
         if idempotency_key:
-            with self._connect() as connection:
-                row = connection.execute("SELECT dataset_id, job_id FROM analysis_requests WHERE idempotency_key = ?", (idempotency_key,)).fetchone()
+            with self.engine.connect() as connection:
+                row = connection.execute(select(requests_table).where(requests_table.c.idempotency_key == idempotency_key)).first()
             if row:
-                if str(row[0]) != dataset_id:
+                if str(row.dataset_id) != dataset_id:
                     raise ValueError("idempotency key belongs to another dataset")
-                return self.get(str(row[1])) or self.create({})
+                return self.get(str(row.job_id)) or self.create({})
         if self.dataset(dataset_id) is None:
             raise KeyError(dataset_id)
         job = self.create({"dataset_id": dataset_id, "stage": "queued"})
         if idempotency_key:
-            with self._connect() as connection:
-                connection.execute("INSERT INTO analysis_requests VALUES (?, ?, ?)", (idempotency_key, dataset_id, job.job_id))
+            with self.engine.begin() as connection:
+                connection.execute(insert(requests_table).values(idempotency_key=idempotency_key, dataset_id=dataset_id, job_id=job.job_id))
         return job
 
-    def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.database)
-        connection.execute("PRAGMA foreign_keys = ON")
-        return connection
-
     @staticmethod
-    def _job(row: tuple[object, ...]) -> Job:
+    def _job(row: Row[Any]) -> Job:
         return Job(
-            job_id=str(row[0]), status=JobStatus(str(row[1])), created_at=datetime.fromisoformat(str(row[2])),
-            updated_at=datetime.fromisoformat(str(row[3])), payload=json.loads(str(row[4])),
-            error=str(row[5]) if row[5] is not None else None,
+            job_id=str(row.job_id), status=JobStatus(str(row.status)), created_at=datetime.fromisoformat(str(row.created_at)),
+            updated_at=datetime.fromisoformat(str(row.updated_at)), payload=json.loads(str(row.payload)),
+            error=str(row.error) if row.error is not None else None,
         )
 
 
@@ -335,35 +386,50 @@ def validate_dataset(filename: str, content: bytes) -> dict[str, object]:
     return {"valid": True, "format": suffix.removeprefix("."), "record_count": count, "size_bytes": len(content)}
 
 
+def execute_job(repository: JobRepository, runner: AnalysisRunner, job_id: str) -> None:
+    """Run one queued job to a terminal state. Used in-process locally and by the worker service on AWS."""
+    try:
+        job = repository.transition(job_id, JobStatus.RUNNING)
+    except (KeyError, ValueError):
+        return  # missing, or cancelled before it started
+    try:
+        result = runner(job.payload)
+        current = repository.get(job_id)
+        if current is None or current.status is not JobStatus.RUNNING:
+            logger.info("analysis_job_result_discarded", job_id=job_id)
+            return  # cancelled while running; do not attach results to a cancelled job
+        repository.save_artifacts(job_id, result.artifacts)
+        repository.transition(job_id, result.status, result.error)
+    except Exception as exc:
+        # Only the exception type is logged: messages may contain provider output or dataset content.
+        logger.error("analysis_job_failed", job_id=job_id, error_type=type(exc).__name__)
+        try:
+            repository.transition(job_id, JobStatus.FAILED, "analysis job failed")
+        except Exception as transition_error:
+            logger.error("analysis_job_state_not_recorded", job_id=job_id, error_type=type(transition_error).__name__)
+
+
 def create_app(
-    database: Path = Path("data/cloudrca.sqlite3"),
+    database: Path | str = Path("data/cloudrca.sqlite3"),
     runner: AnalysisRunner = default_runner,
     jcode_ready: CapabilityProbe = configured_jcode,
     provider_ready: CapabilityProbe = configured_provider,
+    queue: JobQueue | None = None,
 ) -> FastAPI:
+    """With ``queue`` set, jobs go to the queue for the worker service instead of running inside the API."""
     repository = JobRepository(database)
     app = FastAPI(title="CloudRCA API", version="1.0.0")
 
-    def run(job_id: str) -> None:
+    def dispatch(job_id: str, tasks: BackgroundTasks) -> None:
+        if queue is None:
+            tasks.add_task(execute_job, repository, runner, job_id)
+            return
         try:
-            job = repository.transition(job_id, JobStatus.RUNNING)
-        except (KeyError, ValueError):
-            return  # missing, or cancelled before it started
-        try:
-            result = runner(job.payload)
-            current = repository.get(job_id)
-            if current is None or current.status is not JobStatus.RUNNING:
-                logger.info("analysis_job_result_discarded", job_id=job_id)
-                return  # cancelled while running; do not attach results to a cancelled job
-            repository.save_artifacts(job_id, result.artifacts)
-            repository.transition(job_id, result.status, result.error)
+            queue.send(job_id)
         except Exception as exc:
-            # Only the exception type is logged: messages may contain provider output or dataset content.
-            logger.error("analysis_job_failed", job_id=job_id, error_type=type(exc).__name__)
-            try:
-                repository.transition(job_id, JobStatus.FAILED, "analysis job failed")
-            except Exception as transition_error:
-                logger.error("analysis_job_state_not_recorded", job_id=job_id, error_type=type(transition_error).__name__)
+            logger.error("analysis_job_not_queued", job_id=job_id, error_type=type(exc).__name__)
+            repository.transition(job_id, JobStatus.CANCELLED, "could not queue the analysis job; retry it")
+            raise HTTPException(status_code=503, detail="analysis queue unavailable") from None
 
     @app.get("/healthz")
     def health() -> dict[str, str]:
@@ -371,13 +437,16 @@ def create_app(
 
     @app.get("/readyz")
     def readiness() -> dict[str, bool]:
+        if queue is not None:  # the worker service owns JCode and the LLM provider
+            database_ready, queue_ready = repository.ready(), queue.ready()
+            return {"ready": database_ready and queue_ready, "database": database_ready, "queue": queue_ready}
         database_ready, jcode, provider = repository.ready(), jcode_ready(), provider_ready()
         return {"ready": database_ready and jcode and provider, "database": database_ready, "jcode": jcode, "provider": provider}
 
     @app.post("/api/v1/analysis-jobs", status_code=202, response_model=Job)
     def create_job(request: CreateJob, tasks: BackgroundTasks) -> Job:
         job = repository.create(request.payload)
-        tasks.add_task(run, job.job_id)
+        dispatch(job.job_id, tasks)
         return job
 
     @app.post("/api/v1/datasets", status_code=201, response_model=Dataset)
@@ -405,7 +474,7 @@ def create_app(
         except ValueError as error:
             raise HTTPException(status_code=409, detail=str(error)) from None
         if job.status is JobStatus.QUEUED:
-            tasks.add_task(run, job.job_id)
+            dispatch(job.job_id, tasks)
         return job
 
     @app.post("/api/v1/analysis-jobs/{job_id}/retry", status_code=202, response_model=Job)
@@ -416,7 +485,7 @@ def create_app(
         if previous.status not in {JobStatus.FAILED, JobStatus.CANCELLED}:
             raise HTTPException(status_code=409, detail="analysis job cannot be retried")
         job = repository.create(previous.payload)
-        tasks.add_task(run, job.job_id)
+        dispatch(job.job_id, tasks)
         return job
 
     @app.get("/api/v1/analysis-jobs/{job_id}", response_model=Job)
@@ -521,8 +590,15 @@ def create_app(
 
 
 def main() -> None:
+    database: Path | str = os.getenv("CLOUDRCA_DATABASE_URL") or Path(os.getenv("CLOUDRCA_API_DATABASE", "data/cloudrca.sqlite3"))
+    queue_url = os.getenv("CLOUDRCA_JOB_QUEUE_URL", "").strip()
+    host, port = os.getenv("CLOUDRCA_API_HOST", "127.0.0.1"), int(os.getenv("CLOUDRCA_API_PORT", "8000"))
+    if queue_url:
+        from .job_queue import SqsJobQueue
+
+        uvicorn.run(create_app(database, queue=SqsJobQueue(queue_url)), host=host, port=port)
+        return
     from .pipeline import build_production_pipeline
 
-    database = Path(os.getenv("CLOUDRCA_API_DATABASE", "data/cloudrca.sqlite3"))
     runner = build_production_pipeline(JobRepository(database).dataset_content)
-    uvicorn.run(create_app(database, runner), host="127.0.0.1", port=8000)
+    uvicorn.run(create_app(database, runner), host=host, port=port)
