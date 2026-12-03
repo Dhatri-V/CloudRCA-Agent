@@ -34,14 +34,31 @@ PIPELINE_STEPS = (
 )
 STYLE = """
 <style>
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
 :root {--ink: #0f172a; --muted: #64748b; --line: #e2e8f0; --brand: #4f46e5; --brand-soft: #eef2ff;
   --ok: #059669; --ok-soft: #ecfdf5; --bad: #dc2626; --bad-soft: #fef2f2; --warn: #d97706; --warn-soft: #fffbeb;}
-html, body, [class*="css"], .stMarkdown, .stText {font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;}
+html, body, [class*="css"], .stMarkdown, .stText, button, input, textarea {font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;}
+.stApp {background: #f6f7fb;}
 #MainMenu, footer, [data-testid="stDecoration"] {display: none;}
 header[data-testid="stHeader"] {background: transparent;}
 .block-container {padding-top: 2.2rem; max-width: 1180px;}
 h2, h3 {color: var(--ink); letter-spacing: -.01em;}
-[data-testid="stAlert"] {border-radius: 10px;}
+[data-testid="stAlert"] {border-radius: 12px;}
+.stButton button, .stDownloadButton button {border-radius: 10px; font-weight: 600; border: 1px solid var(--line); background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .05); transition: border-color .15s, color .15s, background .15s;}
+.stButton button:hover, .stDownloadButton button:hover {border-color: var(--brand); color: var(--brand);}
+button[data-testid="stBaseButton-primary"] {background: var(--brand); border-color: var(--brand); color: #fff;}
+button[data-testid="stBaseButton-primary"]:hover {background: #4338ca; border-color: #4338ca; color: #fff;}
+button[data-testid="stBaseButton-primary"] p {color: #fff;}
+[data-testid="stFileUploaderDropzone"] {background: #fafbff; border: 1.5px dashed #c7d2fe; border-radius: 12px;}
+[data-baseweb="select"] > div {border-radius: 10px; background: #fff;}
+[data-testid="stExpander"] details {border: 1px solid var(--line); border-radius: 12px; background: #fff;}
+[data-testid="stVerticalBlockBorderWrapper"]:has(> div > [data-testid="stVerticalBlock"]) {border-radius: 16px;}
+div[data-testid="stVerticalBlockBorderWrapper"][data-test-border="true"], div[class*="border"][data-testid="stVerticalBlockBorderWrapper"] {background: #fff;}
+.option-title {font-weight: 700; color: var(--ink); font-size: 1.05rem; margin-bottom: .1rem;}
+.option-text {color: var(--muted); font-size: .9rem; margin-bottom: .6rem;}
+@media (prefers-reduced-motion: no-preference) {.pulse {animation: pulse 1.6s ease-in-out infinite;}}
+@keyframes pulse {0%, 100% {opacity: 1;} 50% {opacity: .35;}}
 
 /* Sidebar: dark, with the radio styled as a nav list */
 section[data-testid="stSidebar"] {background: #0b1120;}
@@ -53,7 +70,17 @@ section[data-testid="stSidebar"] [role="radiogroup"] label:hover {background: #1
 section[data-testid="stSidebar"] [role="radiogroup"] label[data-selected="true"] {background: #312e81;}
 section[data-testid="stSidebar"] [role="radiogroup"] label[data-selected="true"] * {color: #fff; font-weight: 600;}
 section[data-testid="stSidebar"] [data-testid="stRadioOption"] > div > div:first-child:not([data-testid]) {display: none;}
-section[data-testid="stSidebar"] [data-testid="stRadioOption"] p {font-size: .95rem;}
+section[data-testid="stSidebar"] [data-testid="stRadioOption"] p {font-size: .95rem; display: flex; align-items: center;}
+section[data-testid="stSidebar"] [data-testid="stRadioOption"] p::before {content: ""; width: 1.05rem; height: 1.05rem; margin-right: .7rem;
+  background: currentColor; -webkit-mask: var(--icon) no-repeat center / contain; mask: var(--icon) no-repeat center / contain; flex: none;}
+section[data-testid="stSidebar"] [role="radiogroup"] > div:nth-child(1) {--icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='3' width='7' height='7' rx='1.5'/><rect x='14' y='3' width='7' height='7' rx='1.5'/><rect x='3' y='14' width='7' height='7' rx='1.5'/><rect x='14' y='14' width='7' height='7' rx='1.5'/></svg>");}
+section[data-testid="stSidebar"] [role="radiogroup"] > div:nth-child(2) {--icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3'/></svg>");}
+section[data-testid="stSidebar"] [role="radiogroup"] > div:nth-child(3) {--icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01'/></svg>");}
+section[data-testid="stSidebar"] [role="radiogroup"] > div:nth-child(4) {--icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='11' cy='11' r='7'/><path d='m20 20-3.5-3.5M8 11h6M11 8v6'/></svg>");}
+.brand {display: flex; align-items: center; gap: .65rem; margin: .2rem 0 .3rem 0;}
+.brand svg {flex: none;}
+.brand b {color: #fff; font-size: 1.25rem; font-weight: 800; letter-spacing: -.02em;}
+.brand-sub {color: #64748b !important; font-size: .8rem; margin: 0 0 1.4rem 0;}
 section[data-testid="stSidebar"] .stButton button {background: #1e293b; border: 1px solid #334155;}
 .side-status {display: flex; align-items: center; gap: .45rem; font-size: .82rem; margin: .6rem 0 .4rem 0;}
 .side-status i {width: .5rem; height: .5rem; border-radius: 50%; background: #22c55e; display: inline-block;}
@@ -63,6 +90,22 @@ section[data-testid="stSidebar"] .stButton button {background: #1e293b; border: 
 .rca-head .eyebrow {font-size: .75rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--brand);}
 .rca-head h1 {font-size: 2rem; color: var(--ink); margin: .15rem 0 .2rem 0; padding: 0; letter-spacing: -.02em;}
 .rca-head p {color: var(--muted); margin: 0; font-size: 1rem;}
+
+/* Overview hero */
+.hero {display: flex; align-items: center; justify-content: space-between; gap: 2rem; background: #0f172a;
+  background-image: radial-gradient(circle at 85% 30%, rgba(99, 102, 241, .35), transparent 45%),
+  linear-gradient(rgba(148, 163, 184, .06) 1px, transparent 1px), linear-gradient(90deg, rgba(148, 163, 184, .06) 1px, transparent 1px);
+  background-size: auto, 28px 28px, 28px 28px; border-radius: 20px; padding: 2.2rem 2.4rem; margin-bottom: 1.6rem;}
+.hero-text {max-width: 620px;}
+.hero-eyebrow {font-size: .75rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #a5b4fc;}
+.hero h1 {color: #fff; font-size: 2.3rem; line-height: 1.15; letter-spacing: -.03em; margin: .5rem 0 .7rem 0; padding: 0; font-weight: 800;}
+.hero p {color: #cbd5e1; font-size: 1.02rem; line-height: 1.6; margin: 0 0 1rem 0;}
+.hero-tags {display: flex; flex-wrap: wrap; gap: .45rem;}
+.hero-tags span {border: 1px solid #334155; color: #e2e8f0; border-radius: 999px; padding: .2rem .7rem; font-size: .8rem;}
+.hero-art {width: 220px; flex: none;}
+@media (max-width: 900px) {.hero-art {display: none;} .hero {padding: 1.6rem;}}
+.spot-head {display: flex; align-items: baseline; justify-content: space-between; gap: 1rem;}
+.spot-meta {color: var(--muted); font-size: .85rem;}
 
 /* Pipeline flow */
 .rca-flow {display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; margin: .3rem 0 1.6rem 0;
@@ -150,6 +193,27 @@ section[data-testid="stSidebar"] .stButton button {background: #1e293b; border: 
 [data-testid="stMetric"] {background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: .8rem 1rem;}
 </style>
 """
+BRAND = """
+<div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+<rect width="32" height="32" rx="8" fill="#4f46e5"/><path d="M8 11.5 16 8l8 3.5-8 3.5z" fill="#c7d2fe"/>
+<path d="M8 16l8 3.5 8-3.5" fill="none" stroke="#e0e7ff" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M8 20.5 16 24l8-3.5" fill="none" stroke="#a5b4fc" stroke-width="1.8" stroke-linejoin="round"/></svg><b>CloudRCA</b></div>
+<p class="brand-sub">Cross-layer root cause analysis</p>
+"""
+HERO = """
+<div class="hero"><div class="hero-text">
+<span class="hero-eyebrow">Cross-layer root cause analysis</span>
+<h1>Find out why your cloud app broke.</h1>
+<p>CloudRCA reads application logs, database errors and server metrics, links them across layers, and names the root cause
+and the fix. Every claim points to a real log line, so nothing is made up.</p>
+<div class="hero-tags"><span>Application</span><span>Database</span><span>VM</span><span>Hypervisor</span></div>
+</div><svg class="hero-art" viewBox="0 0 220 170" aria-hidden="true">
+<path d="M20 112 110 150l90-38-90-38z" fill="#1e293b" stroke="#334155"/>
+<path d="M20 86 110 124l90-38-90-38z" fill="#1e1b4b" stroke="#4338ca"/>
+<path d="M20 60 110 98l90-38-90-38z" fill="#312e81" stroke="#6366f1"/>
+<circle cx="150" cy="58" r="22" fill="none" stroke="#a5b4fc" stroke-width="5"/><path d="m166 74 18 18" stroke="#a5b4fc" stroke-width="7" stroke-linecap="round"/>
+<circle cx="150" cy="58" r="5" fill="#f472b6"/></svg></div>
+"""
 SUBTITLES = {
     "Overview": "Find why a cloud app failed: logs and metrics in, an evidence-backed root cause and fixes out.",
     "Analyze": "Upload logs and metrics, then let the agents find the root cause.",
@@ -164,8 +228,7 @@ def render() -> None:
     settings = DashboardSettings.from_environment()
 
     with st.sidebar:
-        st.title("CloudRCA")
-        st.caption("Cross-layer root cause analysis")
+        st.markdown(BRAND, unsafe_allow_html=True)
         page = st.radio("Navigate", ("Overview", "Analyze", "Incidents", "Evidence"), label_visibility="collapsed", key="nav")
         where = "AWS backend (Sydney)" if "amazonaws.com" in settings.backend_url else "Local backend"
         st.markdown(f'<div class="side-status"><i></i>{where}</div>', unsafe_allow_html=True)
@@ -178,10 +241,13 @@ def render() -> None:
                 st.success(f"Backend status: {display_label(str(status))}")
         st.caption("All times are UTC.")
 
-    st.markdown(
-        f'<div class="rca-head"><div class="eyebrow">CloudRCA</div><h1>{page}</h1><p>{SUBTITLES[page]}</p></div>',
-        unsafe_allow_html=True,
-    )
+    if page == "Overview":
+        st.markdown(HERO, unsafe_allow_html=True)
+    else:
+        st.markdown(
+            f'<div class="rca-head"><div class="eyebrow">CloudRCA</div><h1>{page}</h1><p>{SUBTITLES[page]}</p></div>',
+            unsafe_allow_html=True,
+        )
     if page == "Overview":
         render_overview(settings)
     elif page == "Analyze":
@@ -243,6 +309,8 @@ def render_overview(settings: DashboardSettings) -> None:
         st.info(f"Latest analysis: {display_label(job.status.value)}. Open Analyze to see its results.")
     elif page is None or not page.items:
         st.info("No analysis is selected. Upload data to begin a local RCA run.")
+    if page is not None:
+        render_spotlight(settings, list(page.items))
     st.subheader("How it works")
     st.markdown(f'<div class="rca-flow">{flow}</div>', unsafe_allow_html=True)
     st.subheader("Recent incidents")
@@ -262,6 +330,28 @@ def render_overview(settings: DashboardSettings) -> None:
         st.markdown('<div class="rca-empty">No incidents yet. Open <b>Analyze</b> and try the sample incident.</div>', unsafe_allow_html=True)
 
 
+def render_spotlight(settings: DashboardSettings, items: list[Artifact]) -> None:
+    reported = sorted(
+        (item for item in items if item.payload.get("analysis_outcome") == "rca_reported"),
+        key=lambda item: str(item.payload.get("timestamp", "")), reverse=True,
+    )
+    if not reported:
+        return
+    latest = reported[0]
+    try:
+        report = incident_evidence(latest, client(settings).job_artifacts(latest.job_id)).report
+    except BackendClientError:
+        return
+    if report is None:
+        return
+    st.markdown(
+        f'<div class="spot-head"><h3>Latest root cause</h3><span class="spot-meta">{short_time(latest.payload.get("timestamp"))} UTC</span></div>',
+        unsafe_allow_html=True,
+    )
+    render_root_cause(report.payload)
+    st.button("Open the full analysis →", key="spotlight-open", on_click=open_incident, args=(latest.artifact_id,), type="primary")
+
+
 def upload(settings: DashboardSettings, filename: str, content: bytes, content_type: str) -> None:
     with st.spinner("Validating dataset…"):
         try:
@@ -272,13 +362,19 @@ def upload(settings: DashboardSettings, filename: str, content: bytes, content_t
 
 
 def render_analysis(settings: DashboardSettings) -> None:
-    uploaded = st.file_uploader("Dataset", type=("json", "jsonl"), help="Upload a JSON or JSONL local log dataset.")
-    if uploaded is not None and st.button("Upload and validate", type="primary"):
-        upload(settings, uploaded.name, uploaded.getvalue(), uploaded.type or "application/octet-stream")
-    if SAMPLE_DATASET.exists() and st.button(
-        "No data? Try the sample incident", help="A small synthetic incident: a Redis pod slowed by CPU starvation on its VM."
-    ):
-        upload(settings, SAMPLE_DATASET.name, SAMPLE_DATASET.read_bytes(), "application/json")
+    own, sample = st.columns([3, 2], gap="medium")
+    with own.container(border=True):
+        st.markdown('<div class="option-title">Analyze your own logs</div><div class="option-text">A JSON or JSONL file of logs and '
+                    'metrics, for example the incident.jsonl the Splitwise collector writes.</div>', unsafe_allow_html=True)
+        uploaded = st.file_uploader("Dataset", type=("json", "jsonl"), help="Upload a JSON or JSONL local log dataset.", label_visibility="collapsed")
+        if uploaded is not None and st.button("Upload and validate", type="primary"):
+            upload(settings, uploaded.name, uploaded.getvalue(), uploaded.type or "application/octet-stream")
+    if SAMPLE_DATASET.exists():
+        with sample.container(border=True):
+            st.markdown('<div class="option-title">Try the sample incident</div><div class="option-text">A small made-up incident: a Redis '
+                        'database slowed down because its VM ran out of CPU. Good for a quick demo.</div>', unsafe_allow_html=True)
+            if st.button("Load the sample", use_container_width=True):
+                upload(settings, SAMPLE_DATASET.name, SAMPLE_DATASET.read_bytes(), "application/json")
 
     dataset = st.session_state.get("dataset")
     if isinstance(dataset, Dataset):
@@ -337,7 +433,8 @@ def render_job(settings: DashboardSettings, job: Job) -> None:
     if status in {"completed", "partial", "failed"}:
         render_job_results(settings, job)
     elif st.toggle("Refresh automatically", value=True):
-        st.caption("Checking again every 5 seconds. The agents usually need a few minutes.")
+        st.markdown('<p class="pulse" style="color:#4f46e5;font-weight:600;margin:.2rem 0">The agents are working. This page '
+                    'checks again every 5 seconds; a run usually takes 3 to 10 minutes.</p>', unsafe_allow_html=True)
         time.sleep(5)
         try:
             st.session_state["job"] = client(settings).get_job(job.job_id)
