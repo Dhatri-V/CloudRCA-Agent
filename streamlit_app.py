@@ -34,41 +34,57 @@ PIPELINE_STEPS = (
 )
 STYLE = """
 <style>
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
-:root {--ink: #0f172a; --muted: #64748b; --line: #e2e8f0; --brand: #4f46e5; --brand-soft: #eef2ff;
-  --ok: #059669; --ok-soft: #ecfdf5; --bad: #dc2626; --bad-soft: #fef2f2; --warn: #d97706; --warn-soft: #fffbeb;}
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap");
+:root {
+  --bg: #060a14; --card: rgba(15, 23, 42, .72); --card-solid: #0d1424; --line: rgba(148, 163, 184, .14); --line-strong: rgba(148, 163, 184, .28);
+  --ink: #f1f5f9; --text: #cbd5e1; --muted: #8b9ab3;
+  --cyan: #22d3ee; --violet: #a78bfa; --brand: #22d3ee; --brand-soft: rgba(34, 211, 238, .12);
+  --ok: #34d399; --ok-soft: rgba(52, 211, 153, .12); --bad: #fb7185; --bad-soft: rgba(251, 113, 133, .12);
+  --warn: #fbbf24; --warn-soft: rgba(251, 191, 36, .12);
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
 html, body, [class*="css"], .stMarkdown, .stText, button, input, textarea {font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;}
-.stApp {background: #f6f7fb;}
+.stApp {background: var(--bg);
+  background-image: radial-gradient(1200px 600px at 85% -10%, rgba(34, 211, 238, .10), transparent 60%),
+    radial-gradient(900px 500px at 10% 0%, rgba(167, 139, 250, .10), transparent 60%),
+    linear-gradient(rgba(148, 163, 184, .035) 1px, transparent 1px), linear-gradient(90deg, rgba(148, 163, 184, .035) 1px, transparent 1px);
+  background-size: auto, auto, 40px 40px, 40px 40px; background-attachment: fixed;}
 #MainMenu, footer, [data-testid="stDecoration"] {display: none;}
 header[data-testid="stHeader"] {background: transparent;}
-.block-container {padding-top: 2.2rem; max-width: 1180px;}
-h2, h3 {color: var(--ink); letter-spacing: -.01em;}
-[data-testid="stAlert"] {border-radius: 12px;}
-.stButton button, .stDownloadButton button {border-radius: 10px; font-weight: 600; border: 1px solid var(--line); background: #fff;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, .05); transition: border-color .15s, color .15s, background .15s;}
-.stButton button:hover, .stDownloadButton button:hover {border-color: var(--brand); color: var(--brand);}
-button[data-testid="stBaseButton-primary"] {background: var(--brand); border-color: var(--brand); color: #fff;}
-button[data-testid="stBaseButton-primary"]:hover {background: #4338ca; border-color: #4338ca; color: #fff;}
+.block-container {padding-top: 2rem; max-width: 1220px;}
+h1, h2, h3 {color: var(--ink); letter-spacing: -.015em;}
+p, li {color: var(--text);}
+[data-testid="stCaptionContainer"] p {color: var(--muted);}
+[data-testid="stAlert"] {border-radius: 12px; background: var(--card); border: 1px solid var(--line);}
+
+/* Widgets */
+.stButton button, .stDownloadButton button {border-radius: 10px; font-weight: 600; border: 1px solid var(--line-strong); background: rgba(15, 23, 42, .8);
+  color: var(--ink); transition: border-color .15s, box-shadow .15s, color .15s;}
+.stButton button:hover, .stDownloadButton button:hover {border-color: var(--cyan); color: var(--cyan); box-shadow: 0 0 0 3px rgba(34, 211, 238, .12);}
+button[data-testid="stBaseButton-primary"] {background: linear-gradient(135deg, #06b6d4, #8b5cf6); border: none; color: #fff;
+  box-shadow: 0 8px 24px -8px rgba(34, 211, 238, .6);}
+button[data-testid="stBaseButton-primary"]:hover {color: #fff; box-shadow: 0 10px 30px -6px rgba(139, 92, 246, .7);}
 button[data-testid="stBaseButton-primary"] p {color: #fff;}
-[data-testid="stFileUploaderDropzone"] {background: #fafbff; border: 1.5px dashed #c7d2fe; border-radius: 12px;}
-[data-baseweb="select"] > div {border-radius: 10px; background: #fff;}
-[data-testid="stExpander"] details {border: 1px solid var(--line); border-radius: 12px; background: #fff;}
-[data-testid="stVerticalBlockBorderWrapper"]:has(> div > [data-testid="stVerticalBlock"]) {border-radius: 16px;}
-div[data-testid="stVerticalBlockBorderWrapper"][data-test-border="true"], div[class*="border"][data-testid="stVerticalBlockBorderWrapper"] {background: #fff;}
+[data-testid="stFileUploaderDropzone"] {background: rgba(34, 211, 238, .04); border: 1.5px dashed rgba(34, 211, 238, .45); border-radius: 12px;}
+[data-baseweb="select"] > div {border-radius: 10px; background: var(--card-solid); border-color: var(--line-strong);}
+[data-testid="stExpander"] details {border: 1px solid var(--line); border-radius: 12px; background: var(--card);}
+[data-testid="stVerticalBlockBorderWrapper"] {border-radius: 16px;}
+div[data-testid="stVerticalBlockBorderWrapper"]:has(.option-title) {background: var(--card); border-color: var(--line); backdrop-filter: blur(8px);}
 .option-title {font-weight: 700; color: var(--ink); font-size: 1.05rem; margin-bottom: .1rem;}
 .option-text {color: var(--muted); font-size: .9rem; margin-bottom: .6rem;}
 @media (prefers-reduced-motion: no-preference) {.pulse {animation: pulse 1.6s ease-in-out infinite;}}
 @keyframes pulse {0%, 100% {opacity: 1;} 50% {opacity: .35;}}
 
-/* Sidebar: dark, with the radio styled as a nav list */
-section[data-testid="stSidebar"] {background: #0b1120;}
-section[data-testid="stSidebar"] * {color: #cbd5e1;}
-section[data-testid="stSidebar"] h1 {color: #fff; font-size: 1.35rem; letter-spacing: -.02em;}
-section[data-testid="stSidebar"] [role="radiogroup"] {gap: .15rem;}
-section[data-testid="stSidebar"] [role="radiogroup"] label {width: 100%; padding: .55rem .8rem; border-radius: 8px; margin: 0;}
-section[data-testid="stSidebar"] [role="radiogroup"] label:hover {background: #1e293b;}
-section[data-testid="stSidebar"] [role="radiogroup"] label[data-selected="true"] {background: #312e81;}
+/* Sidebar */
+section[data-testid="stSidebar"] {background: rgba(5, 9, 18, .92); border-right: 1px solid var(--line);}
+section[data-testid="stSidebar"] * {color: #a3b0c5;}
+section[data-testid="stSidebar"] [role="radiogroup"] {gap: .2rem;}
+section[data-testid="stSidebar"] [role="radiogroup"] label {width: 100%; padding: .6rem .8rem; border-radius: 10px; margin: 0; border: 1px solid transparent;}
+section[data-testid="stSidebar"] [role="radiogroup"] label:hover {background: rgba(148, 163, 184, .08);}
+section[data-testid="stSidebar"] [role="radiogroup"] label[data-selected="true"] {background: linear-gradient(90deg, rgba(34, 211, 238, .16), rgba(139, 92, 246, .10));
+  border-color: rgba(34, 211, 238, .35);}
 section[data-testid="stSidebar"] [role="radiogroup"] label[data-selected="true"] * {color: #fff; font-weight: 600;}
+section[data-testid="stSidebar"] [role="radiogroup"] label[data-selected="true"] p::before {background: var(--cyan);}
 section[data-testid="stSidebar"] [data-testid="stRadioOption"] > div > div:first-child:not([data-testid]) {display: none;}
 section[data-testid="stSidebar"] [data-testid="stRadioOption"] p {font-size: .95rem; display: flex; align-items: center;}
 section[data-testid="stSidebar"] [data-testid="stRadioOption"] p::before {content: ""; width: 1.05rem; height: 1.05rem; margin-right: .7rem;
@@ -77,142 +93,191 @@ section[data-testid="stSidebar"] [role="radiogroup"] > div:nth-child(1) {--icon:
 section[data-testid="stSidebar"] [role="radiogroup"] > div:nth-child(2) {--icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3'/></svg>");}
 section[data-testid="stSidebar"] [role="radiogroup"] > div:nth-child(3) {--icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01'/></svg>");}
 section[data-testid="stSidebar"] [role="radiogroup"] > div:nth-child(4) {--icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='11' cy='11' r='7'/><path d='m20 20-3.5-3.5M8 11h6M11 8v6'/></svg>");}
+section[data-testid="stSidebar"] .stButton button {background: rgba(148, 163, 184, .06);}
+.side-status {display: flex; align-items: center; gap: .5rem; font-size: .82rem; margin: 1rem 0 .5rem 0; padding: .55rem .7rem;
+  border: 1px solid var(--line); border-radius: 10px; background: rgba(52, 211, 153, .05);}
+.side-status i {width: .5rem; height: .5rem; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 4px rgba(52, 211, 153, .18); display: inline-block;}
 .brand {display: flex; align-items: center; gap: .65rem; margin: .2rem 0 .3rem 0;}
-.brand svg {flex: none;}
+.brand svg {flex: none; filter: drop-shadow(0 0 10px rgba(34, 211, 238, .45));}
 .brand b {color: #fff; font-size: 1.25rem; font-weight: 800; letter-spacing: -.02em;}
 .brand-sub {color: #64748b !important; font-size: .8rem; margin: 0 0 1.4rem 0;}
-section[data-testid="stSidebar"] .stButton button {background: #1e293b; border: 1px solid #334155;}
-.side-status {display: flex; align-items: center; gap: .45rem; font-size: .82rem; margin: .6rem 0 .4rem 0;}
-.side-status i {width: .5rem; height: .5rem; border-radius: 50%; background: #22c55e; display: inline-block;}
 
 /* Page header */
-.rca-head {border-bottom: 1px solid var(--line); padding-bottom: 1rem; margin-bottom: 1.4rem;}
-.rca-head .eyebrow {font-size: .75rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--brand);}
-.rca-head h1 {font-size: 2rem; color: var(--ink); margin: .15rem 0 .2rem 0; padding: 0; letter-spacing: -.02em;}
+.rca-head {padding-bottom: 1rem; margin-bottom: 1.4rem; border-bottom: 1px solid var(--line);}
+.rca-head .eyebrow, .eyebrow {font-family: var(--mono); font-size: .72rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--cyan);}
+.rca-head h1 {font-size: 2.1rem; color: #fff; margin: .2rem 0 .25rem 0; padding: 0; letter-spacing: -.025em; font-weight: 800;}
 .rca-head p {color: var(--muted); margin: 0; font-size: 1rem;}
 
-/* Overview hero */
-.hero {display: flex; align-items: center; justify-content: space-between; gap: 2rem; background: #0f172a;
-  background-image: radial-gradient(circle at 85% 30%, rgba(99, 102, 241, .35), transparent 45%),
-  linear-gradient(rgba(148, 163, 184, .06) 1px, transparent 1px), linear-gradient(90deg, rgba(148, 163, 184, .06) 1px, transparent 1px);
-  background-size: auto, 28px 28px, 28px 28px; border-radius: 20px; padding: 2.2rem 2.4rem; margin-bottom: 1.6rem;}
-.hero-text {max-width: 620px;}
-.hero-eyebrow {font-size: .75rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #a5b4fc;}
-.hero h1 {color: #fff; font-size: 2.3rem; line-height: 1.15; letter-spacing: -.03em; margin: .5rem 0 .7rem 0; padding: 0; font-weight: 800;}
-.hero p {color: #cbd5e1; font-size: 1.02rem; line-height: 1.6; margin: 0 0 1rem 0;}
+/* Hero */
+.hero {position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 2rem;
+  background: linear-gradient(140deg, rgba(8, 47, 73, .65), rgba(30, 27, 75, .65)); border: 1px solid rgba(34, 211, 238, .22);
+  border-radius: 22px; padding: 2.4rem 2.6rem; margin-bottom: 1.8rem; box-shadow: 0 30px 80px -40px rgba(34, 211, 238, .45);}
+.hero::after {content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(500px 220px at 80% 50%, rgba(34, 211, 238, .18), transparent 70%);}
+.hero-text {max-width: 600px; position: relative; z-index: 1;}
+.hero-eyebrow {font-family: var(--mono); font-size: .72rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--cyan);}
+.hero h1 {color: #fff; font-size: 2.6rem; line-height: 1.08; letter-spacing: -.035em; margin: .6rem 0 .8rem 0; padding: 0; font-weight: 800;}
+.hero h1 span {background: linear-gradient(90deg, #22d3ee, #a78bfa); -webkit-background-clip: text; background-clip: text; color: transparent;}
+.hero p {color: #cbd5e1; font-size: 1.02rem; line-height: 1.6; margin: 0 0 1.1rem 0;}
 .hero-tags {display: flex; flex-wrap: wrap; gap: .45rem;}
-.hero-tags span {border: 1px solid #334155; color: #e2e8f0; border-radius: 999px; padding: .2rem .7rem; font-size: .8rem;}
-.hero-art {width: 220px; flex: none;}
-@media (max-width: 900px) {.hero-art {display: none;} .hero {padding: 1.6rem;}}
+.hero-tags span {border: 1px solid rgba(148, 163, 184, .3); color: #e2e8f0; border-radius: 999px; padding: .22rem .75rem; font-size: .78rem;
+  background: rgba(2, 6, 23, .35); font-family: var(--mono);}
+.hero-art {width: 330px; flex: none; position: relative; z-index: 1;}
+@media (max-width: 1000px) {.hero-art {display: none;} .hero {padding: 1.6rem;}}
+.flowline {stroke-dasharray: 4 7;}
+@media (prefers-reduced-motion: no-preference) {
+  .flowline {animation: dash 1.4s linear infinite;}
+  .floaty {animation: floaty 6s ease-in-out infinite;}
+  .ring {animation: ring 2s ease-out infinite; transform-box: fill-box; transform-origin: center;}
+  .blink {animation: pulse 1.6s ease-in-out infinite;}
+}
+@keyframes dash {to {stroke-dashoffset: -22;}}
+@keyframes floaty {0%, 100% {transform: translateY(0);} 50% {transform: translateY(-6px);}}
+@keyframes ring {0% {transform: scale(1); opacity: .8;} 100% {transform: scale(1.6); opacity: 0;}}
+
+/* Incident map */
+.map {background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 1rem 1.2rem .6rem; margin: .4rem 0 1.2rem 0;
+  backdrop-filter: blur(8px);}
+.map-head {display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap;}
+.map-legend {display: flex; gap: 1rem; font-size: .78rem; color: var(--muted);}
+.map-legend i {display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; margin-right: .35rem;}
+.map svg {width: 100%; height: auto; display: block;}
+
+/* Spotlight */
 .spot-head {display: flex; align-items: baseline; justify-content: space-between; gap: 1rem;}
-.spot-meta {color: var(--muted); font-size: .85rem;}
+.spot-meta {color: var(--muted); font-size: .85rem; font-family: var(--mono);}
 
 /* Pipeline flow */
-.rca-flow {display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; margin: .3rem 0 1.6rem 0;
-  background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden;}
-.rca-flow .step {padding: 1rem 1.1rem; border-right: 1px solid var(--line); position: relative;}
-.rca-flow .step:last-child {border-right: none;}
-.rca-flow .num {width: 1.7rem; height: 1.7rem; border-radius: 50%; background: var(--brand-soft); color: var(--brand);
-  font-weight: 700; font-size: .85rem; display: flex; align-items: center; justify-content: center; margin-bottom: .55rem;}
+.rca-flow {display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .8rem; margin: .3rem 0 1.8rem 0;}
+.rca-flow .step {padding: 1.1rem 1.1rem; position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 16px;}
+.rca-flow .step:not(:last-child)::after {content: "→"; position: absolute; right: -.75rem; top: 1.25rem; color: var(--cyan); font-size: .9rem; z-index: 1;}
+.rca-flow .num {width: 1.9rem; height: 1.9rem; border-radius: 10px; background: var(--brand-soft); color: var(--cyan); border: 1px solid rgba(34, 211, 238, .3);
+  font-family: var(--mono); font-weight: 600; font-size: .85rem; display: flex; align-items: center; justify-content: center; margin-bottom: .6rem;}
 .rca-flow b {display: block; color: var(--ink); font-size: .95rem; margin-bottom: .2rem;}
-.rca-flow span {color: var(--muted); font-size: .84rem; line-height: 1.4;}
+.rca-flow span {color: var(--muted); font-size: .84rem; line-height: 1.45;}
 
 /* Stat cards */
 .rca-stats {display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .9rem; margin: .3rem 0 1rem 0;}
-.rca-stat {background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.2rem;}
-.rca-stat small {color: var(--muted); font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em;}
-.rca-stat div {font-size: 2rem; font-weight: 700; color: var(--ink); line-height: 1.2; margin-top: .2rem;}
+.rca-stat {background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 1.1rem 1.2rem; position: relative; overflow: hidden;}
+.rca-stat::before {content: ""; position: absolute; left: 0; top: 0; right: 0; height: 2px; background: linear-gradient(90deg, var(--cyan), var(--violet));}
+.rca-stat small {color: var(--muted); font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; font-family: var(--mono);}
+.rca-stat div {font-size: 2.2rem; font-weight: 800; color: #fff; line-height: 1.15; margin-top: .25rem; text-shadow: 0 0 24px rgba(34, 211, 238, .35);}
 
 /* Incident list */
-.rca-list {background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden;}
-.rca-row {display: flex; align-items: center; gap: 1rem; padding: .85rem 1.1rem; border-bottom: 1px solid var(--line);}
+.rca-list {background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden;}
+.rca-row {display: flex; align-items: center; gap: 1rem; padding: .9rem 1.1rem; border-bottom: 1px solid var(--line);}
 .rca-row:last-child {border-bottom: none;}
-.rca-list:has(+ *) {margin-bottom: 0;} .rca-row .text {flex: 1; color: var(--ink); font-size: .93rem; line-height: 1.4;}
+.rca-row .text {flex: 1; color: var(--ink); font-size: .93rem; line-height: 1.45;}
 .rca-row .meta {display: flex; gap: .4rem; align-items: center; white-space: nowrap;}
-.rca-row time {color: var(--muted); font-size: .8rem; min-width: 8.5rem; text-align: right;}
-.pill {display: inline-block; font-size: .72rem; font-weight: 600; padding: .15rem .55rem; border-radius: 999px;}
-.pill.ok {background: var(--ok-soft); color: var(--ok);} .pill.bad {background: var(--bad-soft); color: var(--bad);}
-.pill.warn {background: var(--warn-soft); color: var(--warn);} .pill.layer {background: #f1f5f9; color: #334155;}
-.rca-empty {background: #fff; border: 1px dashed #cbd5e1; border-radius: 14px; padding: 1.4rem; color: var(--muted); text-align: center;}
+.rca-row time {color: var(--muted); font-size: .78rem; min-width: 8.5rem; text-align: right; font-family: var(--mono);}
+.pill {display: inline-block; font-size: .72rem; font-weight: 600; padding: .18rem .6rem; border-radius: 999px; border: 1px solid transparent;}
+.pill.ok {background: var(--ok-soft); color: var(--ok); border-color: rgba(52, 211, 153, .3);}
+.pill.bad {background: var(--bad-soft); color: var(--bad); border-color: rgba(251, 113, 133, .3);}
+.pill.warn {background: var(--warn-soft); color: var(--warn); border-color: rgba(251, 191, 36, .3);}
+.pill.layer, .pill.sev {background: rgba(148, 163, 184, .1); color: #cbd5e1; border-color: var(--line);}
+.rca-empty {background: var(--card); border: 1px dashed var(--line-strong); border-radius: 16px; padding: 1.4rem; color: var(--muted); text-align: center;}
 
 /* Root cause and fixes */
-.rca-root {background: #fff; border: 1px solid var(--line); border-top: 4px solid var(--brand); border-radius: 14px;
-  padding: 1.1rem 1.3rem; margin: .5rem 0 1.2rem 0; box-shadow: 0 1px 2px rgba(15, 23, 42, .04);}
-.rca-root small {color: var(--brand); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: .72rem;}
-.rca-root p {font-size: 1.12rem; margin: .35rem 0 0 0; color: var(--ink); line-height: 1.5;}
-.rca-fixes {margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .8rem;}
-.rca-fixes ol {margin: .45rem 0 0 0; padding-left: 1.2rem;} .rca-fixes li {margin-bottom: .55rem; color: var(--ink);}
-.fix-kind {display: inline-block; font-size: .68rem; font-weight: 700; text-transform: uppercase; background: var(--brand-soft);
-  color: var(--brand); border-radius: 999px; padding: .05rem .5rem; margin-right: .35rem;}
+.rca-root {background: linear-gradient(160deg, rgba(251, 113, 133, .10), rgba(15, 23, 42, .75) 45%); border: 1px solid rgba(251, 113, 133, .35);
+  border-radius: 18px; padding: 1.2rem 1.4rem; margin: .5rem 0 1.2rem 0; box-shadow: 0 20px 60px -40px rgba(251, 113, 133, .6);}
+.rca-root small {color: var(--bad); font-weight: 700; text-transform: uppercase; letter-spacing: .12em; font-size: .7rem; font-family: var(--mono);}
+.rca-root p {font-size: 1.15rem; margin: .4rem 0 0 0; color: #fff; line-height: 1.5; font-weight: 500;}
+.rca-fixes {margin-top: 1.1rem; border-top: 1px solid var(--line); padding-top: .9rem;}
+.rca-fixes small {color: var(--ok);}
+.rca-fixes ol {margin: .5rem 0 0 0; padding-left: 1.2rem;} .rca-fixes li {margin-bottom: .65rem; color: var(--ink);}
+.fix-kind {display: inline-block; font-size: .66rem; font-weight: 700; text-transform: uppercase; background: var(--brand-soft); font-family: var(--mono);
+  color: var(--cyan); border: 1px solid rgba(34, 211, 238, .3); border-radius: 6px; padding: .05rem .45rem; margin-right: .4rem; letter-spacing: .05em;}
 .fix-why {color: var(--muted); font-size: .86rem;}
 
 /* Agent walkthrough */
 .rca-walk {margin: .4rem 0 1.2rem 0;}
-.rca-step {display: flex; gap: .9rem; position: relative; padding-bottom: .7rem;}
-.rca-step:not(:last-child)::before {content: ""; position: absolute; left: .95rem; top: 2rem; bottom: 0; width: 2px; background: var(--line);}
-.rca-dot {flex: 0 0 1.9rem; height: 1.9rem; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-  font-weight: 700; font-size: .85rem; color: #fff; background: var(--brand); z-index: 1;}
-.rca-dot.skipped {background: #94a3b8;} .rca-dot.failed {background: var(--bad);}
-.rca-body {flex: 1; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: .7rem 1rem;}
-.rca-body b {color: var(--ink);} .rca-body .tag {font-size: .7rem; font-weight: 600; color: var(--muted); margin-left: .45rem;
-  text-transform: uppercase; letter-spacing: .05em;}
-.rca-body ul {margin: .35rem 0 0 0; padding-left: 1.1rem;} .rca-body li {color: #334155; font-size: .9rem; margin-bottom: .15rem;}
+.rca-step {display: flex; gap: .9rem; position: relative; padding-bottom: .75rem;}
+.rca-step:not(:last-child)::before {content: ""; position: absolute; left: .95rem; top: 2rem; bottom: 0; width: 2px;
+  background: linear-gradient(var(--cyan), rgba(139, 92, 246, .3));}
+.rca-dot {flex: 0 0 1.9rem; height: 1.9rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: var(--mono);
+  font-weight: 600; font-size: .8rem; color: #04121a; background: var(--cyan); z-index: 1; box-shadow: 0 0 16px rgba(34, 211, 238, .55);}
+.rca-dot.skipped {background: #334155; color: #94a3b8; box-shadow: none;} .rca-dot.failed {background: var(--bad); box-shadow: 0 0 16px rgba(251, 113, 133, .5);}
+.rca-body {flex: 1; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: .75rem 1rem;}
+.rca-body b {color: var(--ink);} .rca-body .tag {font-size: .66rem; font-weight: 600; color: var(--muted); margin-left: .5rem;
+  text-transform: uppercase; letter-spacing: .08em; font-family: var(--mono);}
+.rca-body ul {margin: .35rem 0 0 0; padding-left: 1.1rem;} .rca-body li {color: var(--text); font-size: .9rem; margin-bottom: .15rem;}
+[data-testid="stMetric"] {background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: .8rem 1rem;}
+[data-testid="stMetricValue"] {color: #fff;}
+
+/* Detail page */
 .chips {display: flex; flex-wrap: wrap; gap: .5rem; margin: .2rem 0 1rem 0;}
-.chip {background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: .25rem .8rem; font-size: .85rem; color: var(--muted);}
+.chip {background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: .25rem .8rem; font-size: .85rem; color: var(--muted);}
 .chip b {color: var(--ink);}
-.incident-head {background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.3rem; margin-bottom: .3rem;}
+.incident-head {background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 1.1rem 1.3rem; margin-bottom: .3rem;}
 .incident-head .meta {display: flex; flex-wrap: wrap; gap: .5rem; align-items: center;}
-.incident-head .when {color: var(--muted); font-size: .82rem; margin-left: .3rem;}
-.incident-head h2 {font-size: 1.15rem; line-height: 1.45; margin: .6rem 0 .8rem 0; padding: 0; font-weight: 600;}
-.pill.sev {background: #f1f5f9; color: #334155;}
+.incident-head .when {color: var(--muted); font-size: .8rem; margin-left: .3rem; font-family: var(--mono);}
+.incident-head h2 {font-size: 1.2rem; line-height: 1.45; margin: .6rem 0 .8rem 0; padding: 0; font-weight: 700; color: #fff;}
 .layers {display: flex; flex-wrap: wrap; gap: .5rem;}
 .layer-chip {display: inline-flex; align-items: center; gap: .4rem; border: 1px solid var(--line); border-radius: 8px; padding: .3rem .65rem;
-  font-size: .82rem; font-weight: 600; color: var(--ink);}
+  font-size: .82rem; font-weight: 600; color: var(--ink); background: rgba(2, 6, 23, .4);}
 .layer-chip em {font-style: normal; font-weight: 400; color: var(--muted);}
-.layer-chip i {width: .5rem; height: .5rem; border-radius: 50%; background: #cbd5e1;}
-.layer-chip.available i {background: var(--ok);}
+.layer-chip i {width: .5rem; height: .5rem; border-radius: 50%; background: #475569;}
+.layer-chip.available i {background: var(--ok); box-shadow: 0 0 8px var(--ok);}
 .rca-grid {display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; margin: .2rem 0 1rem 0;}
 @media (max-width: 900px) {.rca-grid {grid-template-columns: 1fr;}}
 .rca-grid .stack {display: flex; flex-direction: column; gap: 1rem;}
-.rca-panel {background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: .9rem 1.1rem;}
-.rca-panel small {color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .07em; font-size: .7rem;}
-.rca-panel ul {margin: .4rem 0 0 0; padding-left: 1.1rem;} .rca-panel li {font-size: .9rem; color: #334155; margin-bottom: .3rem;}
-.rca-panel p {font-size: .88rem; color: #334155; margin: .4rem 0 0 0; line-height: 1.5;}
-.rca-panel.unsure {background: var(--warn-soft); border-color: #fde68a;}
+.rca-panel {background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: .95rem 1.1rem;}
+.rca-panel small {color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .1em; font-size: .68rem; font-family: var(--mono);}
+.rca-panel ul {margin: .4rem 0 0 0; padding-left: 1.1rem;} .rca-panel li {font-size: .9rem; color: var(--text); margin-bottom: .3rem;}
+.rca-panel p {font-size: .88rem; color: var(--text); margin: .4rem 0 0 0; line-height: 1.55;}
+.rca-panel.unsure {background: rgba(251, 191, 36, .06); border-color: rgba(251, 191, 36, .3);} .rca-panel.unsure small {color: var(--warn);}
 .rca-panel.chain ol {list-style: none; padding: 0; margin: .6rem 0 0 0;}
-.rca-panel.chain li {display: flex; gap: .7rem; position: relative; padding-bottom: .8rem; font-size: .9rem; color: var(--ink);}
-.rca-panel.chain li span {flex: 0 0 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--brand-soft); color: var(--brand);
-  font-size: .75rem; font-weight: 700; display: flex; align-items: center; justify-content: center; z-index: 1;}
-.rca-panel.chain li:not(:last-child)::before {content: ""; position: absolute; left: .72rem; top: 1.5rem; bottom: 0; width: 2px; background: var(--line);}
-.rca-timeline {list-style: none; padding: 0; margin: .2rem 0 1rem 0; background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden;}
-.rca-timeline li {display: flex; gap: 1rem; padding: .6rem 1.1rem; border-bottom: 1px solid var(--line); font-size: .9rem;}
+.rca-panel.chain li {display: flex; gap: .7rem; position: relative; padding-bottom: .85rem; font-size: .9rem; color: var(--ink);}
+.rca-panel.chain li span {flex: 0 0 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--brand-soft); color: var(--cyan); border: 1px solid rgba(34, 211, 238, .35);
+  font-size: .72rem; font-weight: 700; display: flex; align-items: center; justify-content: center; z-index: 1; font-family: var(--mono);}
+.rca-panel.chain li:not(:last-child)::before {content: ""; position: absolute; left: .72rem; top: 1.5rem; bottom: 0; width: 2px; background: rgba(34, 211, 238, .25);}
+.rca-timeline {list-style: none; padding: 0; margin: .2rem 0 1rem 0; background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden;}
+.rca-timeline li {display: flex; gap: 1rem; padding: .65rem 1.1rem; border-bottom: 1px solid var(--line); font-size: .9rem;}
 .rca-timeline li:last-child {border-bottom: none;}
-.rca-timeline time {font-family: ui-monospace, Menlo, monospace; color: var(--brand); font-size: .82rem; flex: 0 0 4.5rem; padding-top: .05rem;}
+.rca-timeline time {font-family: var(--mono); color: var(--cyan); font-size: .8rem; flex: 0 0 4.5rem; padding-top: .1rem;}
 .rca-timeline span {color: var(--ink);}
-[data-testid="stExpander"] details {border-radius: 10px; background: #fff;}
-[data-testid="stMetric"] {background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: .8rem 1rem;}
 </style>
 """
 BRAND = """
-<div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
-<rect width="32" height="32" rx="8" fill="#4f46e5"/><path d="M8 11.5 16 8l8 3.5-8 3.5z" fill="#c7d2fe"/>
-<path d="M8 16l8 3.5 8-3.5" fill="none" stroke="#e0e7ff" stroke-width="1.8" stroke-linejoin="round"/>
-<path d="M8 20.5 16 24l8-3.5" fill="none" stroke="#a5b4fc" stroke-width="1.8" stroke-linejoin="round"/></svg><b>CloudRCA</b></div>
+<div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#06b6d4"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>
+<rect width="32" height="32" rx="9" fill="url(#bg)"/>
+<path d="M10.5 21.5h11a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 11.6 12.4 4.6 4.6 0 0 0 10.5 21.5z" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>
+<circle cx="16" cy="17" r="1.6" fill="#fff"/></svg><b>CloudRCA</b></div>
 <p class="brand-sub">Cross-layer root cause analysis</p>
 """
 HERO = """
 <div class="hero"><div class="hero-text">
-<span class="hero-eyebrow">Cross-layer root cause analysis</span>
-<h1>Find out why your cloud app broke.</h1>
-<p>CloudRCA reads application logs, database errors and server metrics, links them across layers, and names the root cause
-and the fix. Every claim points to a real log line, so nothing is made up.</p>
-<div class="hero-tags"><span>Application</span><span>Database</span><span>VM</span><span>Hypervisor</span></div>
-</div><svg class="hero-art" viewBox="0 0 220 170" aria-hidden="true">
-<path d="M20 112 110 150l90-38-90-38z" fill="#1e293b" stroke="#334155"/>
-<path d="M20 86 110 124l90-38-90-38z" fill="#1e1b4b" stroke="#4338ca"/>
-<path d="M20 60 110 98l90-38-90-38z" fill="#312e81" stroke="#6366f1"/>
-<circle cx="150" cy="58" r="22" fill="none" stroke="#a5b4fc" stroke-width="5"/><path d="m166 74 18 18" stroke="#a5b4fc" stroke-width="7" stroke-linecap="round"/>
-<circle cx="150" cy="58" r="5" fill="#f472b6"/></svg></div>
+<span class="hero-eyebrow">● Cloud incident intelligence</span>
+<h1>Find out <span>why your cloud app broke.</span></h1>
+<p>CloudRCA pulls logs and metrics from your app, database and servers, lets AI agents inspect each layer, links the clues in time,
+and names the root cause and the fix. Every claim points to a real log line.</p>
+<div class="hero-tags"><span>ECS Fargate</span><span>SQS</span><span>RDS</span><span>CloudWatch</span><span>LLM agents</span></div>
+</div>
+<svg class="hero-art" viewBox="0 0 330 230" aria-hidden="true">
+<defs>
+<linearGradient id="cl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#a78bfa"/></linearGradient>
+<radialGradient id="glow"><stop offset="0" stop-color="#22d3ee" stop-opacity=".35"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></radialGradient>
+</defs>
+<circle cx="165" cy="92" r="95" fill="url(#glow)"/>
+<g class="floaty">
+<path d="M108 128h118a30 30 0 0 0 4-59.7A42 42 0 0 0 150 55a34 34 0 0 0-42 73z" fill="rgba(8,20,40,.85)" stroke="url(#cl)" stroke-width="2.5"/>
+<text x="166" y="104" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13" fill="#e2e8f0">RCA</text>
+</g>
+<g stroke="url(#cl)" stroke-width="1.6" fill="none">
+<path class="flowline" d="M60 200 C80 170 110 150 130 128"/><path class="flowline" d="M165 205 L165 130"/><path class="flowline" d="M270 200 C250 170 220 150 205 128"/>
+</g>
+<g font-family="JetBrains Mono, monospace" font-size="10" text-anchor="middle">
+<rect x="22" y="196" width="76" height="26" rx="7" fill="#0b1324" stroke="#334155"/><text x="60" y="213" fill="#cbd5e1">app logs</text>
+<rect x="127" y="196" width="76" height="26" rx="7" fill="#0b1324" stroke="#334155"/><text x="165" y="213" fill="#cbd5e1">database</text>
+<rect x="232" y="196" width="76" height="26" rx="7" fill="#0b1324" stroke="#334155"/><text x="270" y="213" fill="#cbd5e1">VM metrics</text>
+</g>
+<circle r="3.5" fill="#22d3ee"><animateMotion dur="2.2s" repeatCount="indefinite" path="M60 200 C80 170 110 150 130 128"/></circle>
+<circle r="3.5" fill="#a78bfa"><animateMotion dur="1.8s" repeatCount="indefinite" path="M165 205 L165 130"/></circle>
+<circle r="3.5" fill="#22d3ee"><animateMotion dur="2.6s" repeatCount="indefinite" path="M270 200 C250 170 220 150 205 128"/></circle>
+<circle cx="245" cy="40" r="5" fill="#fb7185"/><circle class="ring" cx="245" cy="40" r="5" fill="none" stroke="#fb7185" stroke-width="2"/>
+<text x="256" y="44" font-family="JetBrains Mono, monospace" font-size="10" fill="#fda4af">root cause</text>
+</svg></div>
 """
 SUBTITLES = {
     "Overview": "Find why a cloud app failed: logs and metrics in, an evidence-backed root cause and fixes out.",
@@ -330,6 +395,49 @@ def render_overview(settings: DashboardSettings) -> None:
         st.markdown('<div class="rca-empty">No incidents yet. Open <b>Analyze</b> and try the sample incident.</div>', unsafe_allow_html=True)
 
 
+MAP_LAYERS = (
+    ("application", "Application", "app & API", "M-9 -6h18v12h-18z M-9 -2h18"),
+    ("database", "Database", "queries & pool", "M-8 -6a8 3 0 1 0 16 0a8 3 0 1 0 -16 0 M-8 -6v12a8 3 0 0 0 16 0v-12 M-8 0a8 3 0 0 0 16 0"),
+    ("vm_guest_os", "VM", "CPU, memory, disk", "M-9 -7h18v11h-18z M-4 8h8 M0 4v4"),
+    ("host_hypervisor", "Host", "hypervisor", "M-9 -7h18v5h-18z M-9 2h18v5h-18z M-5 -4.5h.01 M-5 4.5h.01"),
+)
+
+
+def incident_map(incident: dict[str, object], report: dict[str, object] | None) -> str:
+    """The incident's stack as a diagram: root-cause layer in red, other affected layers in amber."""
+    affected = incident.get("affected_layers", incident.get("layer"))
+    affected_set = set(affected) if isinstance(affected, list) else {affected} if isinstance(affected, str) else set()
+    root = str(report.get("root_cause_layer")) if report else ""
+    nodes, links = [], []
+    for index, (layer, name, detail, icon) in enumerate(MAP_LAYERS):
+        x = 95 + index * 190
+        state = "root" if layer == root else "hit" if layer in affected_set else "idle"
+        color = {"root": "#fb7185", "hit": "#fbbf24", "idle": "#475569"}[state]
+        label = {"root": "ROOT CAUSE", "hit": "AFFECTED", "idle": "NO DATA"}[state]
+        ring = f'<circle class="ring" cx="{x}" cy="70" r="34" fill="none" stroke="{color}" stroke-width="2"/>' if state == "root" else ""
+        glow = f' style="filter: drop-shadow(0 0 12px {color})"' if state != "idle" else ""
+        nodes.append(
+            f'{ring}<circle cx="{x}" cy="70" r="34" fill="#0b1324" stroke="{color}" stroke-width="2.5"{glow}/>'
+            f'<g transform="translate({x} 70) scale(1.5)" fill="none" stroke="{color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="{icon}"/></g>'
+            f'<text x="{x}" y="132" text-anchor="middle" fill="#f1f5f9" font-size="14" font-weight="700">{name}</text>'
+            f'<text x="{x}" y="150" text-anchor="middle" fill="#8b9ab3" font-size="11">{detail}</text>'
+            f'<text x="{x}" y="22" text-anchor="middle" fill="{color}" font-size="10" font-family="JetBrains Mono, monospace" letter-spacing="1.5">{label}</text>'
+        )
+        if index:
+            active = state != "idle" and MAP_LAYERS[index - 1][0] in affected_set | {root}
+            links.append(
+                f'<line x1="{x - 156}" y1="70" x2="{x - 34}" y2="70" stroke="{"#22d3ee" if active else "#334155"}" stroke-width="2"'
+                f'{" class=\"flowline\"" if active else ""}/>'
+            )
+    legend = ('<div class="map-legend"><span><i style="background:#fb7185"></i>root cause</span>'
+              '<span><i style="background:#fbbf24"></i>affected</span><span><i style="background:#475569"></i>no data</span></div>')
+    return (
+        f'<div class="map"><div class="map-head"><span class="eyebrow">Incident map</span>{legend}</div>'
+        f'<svg viewBox="0 0 760 165" role="img" aria-label="Stack diagram: root cause layer {html.escape(root or "unknown")}">'
+        f'{"".join(links)}{"".join(nodes)}</svg></div>'
+    )
+
+
 def render_spotlight(settings: DashboardSettings, items: list[Artifact]) -> None:
     reported = sorted(
         (item for item in items if item.payload.get("analysis_outcome") == "rca_reported"),
@@ -348,6 +456,7 @@ def render_spotlight(settings: DashboardSettings, items: list[Artifact]) -> None
         f'<div class="spot-head"><h3>Latest root cause</h3><span class="spot-meta">{short_time(latest.payload.get("timestamp"))} UTC</span></div>',
         unsafe_allow_html=True,
     )
+    st.markdown(incident_map(latest.payload, report.payload), unsafe_allow_html=True)
     render_root_cause(report.payload)
     st.button("Open the full analysis →", key="spotlight-open", on_click=open_incident, args=(latest.artifact_id,), type="primary")
 
@@ -433,7 +542,7 @@ def render_job(settings: DashboardSettings, job: Job) -> None:
     if status in {"completed", "partial", "failed"}:
         render_job_results(settings, job)
     elif st.toggle("Refresh automatically", value=True):
-        st.markdown('<p class="pulse" style="color:#4f46e5;font-weight:600;margin:.2rem 0">The agents are working. This page '
+        st.markdown('<p class="pulse" style="color:#22d3ee;font-weight:600;margin:.2rem 0">The agents are working. This page '
                     'checks again every 5 seconds; a run usually takes 3 to 10 minutes.</p>', unsafe_allow_html=True)
         time.sleep(5)
         try:
@@ -596,6 +705,7 @@ def render_detail(settings: DashboardSettings) -> None:
         unsafe_allow_html=True,
     )
     st.caption(f"Incident ID: {incident.artifact_id} · Analysis job: {incident.job_id}")
+    st.markdown(incident_map(payload, scoped.report.payload if scoped.report else None), unsafe_allow_html=True)
     reported = render_report(settings, payload, scoped.report)
     uncertainty = payload.get("uncertainty")
     if not reported and isinstance(uncertainty, str) and uncertainty:
