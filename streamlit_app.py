@@ -14,6 +14,7 @@ from cloudrca_backend.dashboard import (
     BackendClient,
     BackendClientError,
     DashboardSettings,
+    agent_walkthrough,
     display_label,
     incident_evidence,
     incident_summary,
@@ -45,6 +46,14 @@ STYLE = """
 .rca-root {background: #fff; border-left: 5px solid #2563eb; border-radius: 8px; padding: 1rem 1.2rem; margin: .5rem 0 1rem 0;}
 .rca-root small {color: #6b7280; text-transform: uppercase; letter-spacing: .04em;}
 .rca-root p {font-size: 1.05rem; margin: .3rem 0 0 0; color: #111827;}
+.rca-walk {position: relative; margin: .4rem 0 1rem 0;}
+.rca-step {display: flex; gap: .8rem; margin-bottom: .6rem;}
+.rca-dot {flex: 0 0 2rem; height: 2rem; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-weight: 700; color: #fff; background: #2563eb;}
+.rca-dot.skipped {background: #9ca3af;} .rca-dot.failed {background: #dc2626;}
+.rca-body {flex: 1; background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: .6rem .9rem;}
+.rca-body b {color: #111827;} .rca-body .tag {font-size: .75rem; color: #6b7280; margin-left: .4rem;}
+.rca-body ul {margin: .3rem 0 0 0; padding-left: 1.1rem;} .rca-body li {color: #374151; font-size: .9rem;}
 [data-testid="stMetric"] {background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: .6rem .9rem;}
 </style>
 """
@@ -246,6 +255,13 @@ def render_job_results(settings: DashboardSettings, job: Job) -> None:
         use_container_width=True,
         hide_index=True,
     )
+    st.subheader("How the agents worked it out")
+    ordered = sorted(incidents, key=lambda item: item.payload.get("analysis_outcome") != "rca_reported")
+    chosen = ordered[0]
+    if len(ordered) > 1:
+        labels = [incident_summary(item.payload)[:90] for item in ordered]
+        chosen = ordered[labels.index(st.selectbox("Incident to walk through", labels))]
+    render_walkthrough(chosen, artifacts)
     for item in incidents:
         if st.button(f"Open: {incident_summary(item.payload)[:80]}", key=f"job-{item.artifact_id}"):
             st.session_state["selected_incident_id"] = item.artifact_id
@@ -296,7 +312,8 @@ def render_detail(settings: DashboardSettings) -> None:
         return
     try:
         incident = client(settings).incident(incident_id)
-        scoped = incident_evidence(incident, client(settings).job_artifacts(incident.job_id))
+        job_artifacts = client(settings).job_artifacts(incident.job_id)
+        scoped = incident_evidence(incident, job_artifacts)
     except BackendClientError as error:
         st.error(str(error))
         return
@@ -315,6 +332,8 @@ def render_detail(settings: DashboardSettings) -> None:
     if isinstance(uncertainty, str) and uncertainty:
         st.warning(uncertainty)
     render_report(settings, payload, scoped.report)
+    st.subheader("How the agents worked it out")
+    render_walkthrough(incident, job_artifacts)
     render_timeline_and_graph(payload)
     st.subheader("Findings")
     if not scoped.findings:
@@ -358,6 +377,19 @@ def render_report(settings: DashboardSettings, incident: dict[str, object], pers
     rendered = report.get("markdown")
     markdown = rendered if isinstance(rendered, str) else f"# RCA report\n\n## Probable root cause (hypothesis)\n\n{root or 'Not available'}\n\n## Evidence\n\n{exported}\n"
     st.download_button("Download report Markdown", markdown, file_name=f"{report_id}.md", mime="text/markdown")
+
+
+def render_walkthrough(incident: Artifact, job_artifacts: list[Artifact]) -> None:
+    st.caption("Built only from what this run saved: each step shows what that part of the pipeline actually did.")
+    tags = {"done": "done", "skipped": "skipped", "failed": "failed"}
+    html_steps = []
+    for number, step in enumerate(agent_walkthrough(incident, job_artifacts), 1):
+        items = "".join(f"<li>{html.escape(line)}</li>" for line in step.lines)
+        html_steps.append(
+            f'<div class="rca-step"><div class="rca-dot {step.status}">{number}</div><div class="rca-body">'
+            f'<b>{html.escape(step.title)}</b><span class="tag">{tags.get(step.status, step.status)}</span><ul>{items}</ul></div></div>'
+        )
+    st.markdown(f'<div class="rca-walk">{"".join(html_steps)}</div>', unsafe_allow_html=True)
 
 
 def render_root_cause(report: dict[str, object]) -> None:

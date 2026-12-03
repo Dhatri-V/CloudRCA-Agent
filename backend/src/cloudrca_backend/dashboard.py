@@ -220,3 +220,108 @@ def job_run_summary(job_artifacts: Sequence[Artifact]) -> dict[str, object]:
 def outcome_tone(outcome: str) -> str:
     """Map pipeline analysis outcomes to Streamlit tones; failures are never shown as success."""
     return {"rca_reported": "success", "no_anomaly_detected": "success", "insufficient_evidence": "info"}.get(outcome, "error")
+
+
+@dataclass(frozen=True, slots=True)
+class WalkthroughStep:
+    """One stage of an analysis, described only from what the pipeline persisted."""
+
+    title: str
+    status: str  # done, skipped, or failed
+    lines: tuple[str, ...]
+
+
+SPECIALISTS = (("A1", "database", "Database agent"), ("A2", "vm_guest_os", "VM agent"), ("A3", "host_hypervisor", "Hypervisor agent"))
+
+
+def _mapping(value: object) -> Mapping[str, object]:
+    return value if isinstance(value, Mapping) else {}
+
+
+def _items(value: object) -> list[Mapping[str, object]]:
+    return [item for item in value if isinstance(item, Mapping)] if isinstance(value, list) else []
+
+
+def _confidence(value: object) -> str:
+    confidence = _mapping(value)
+    level, score = confidence.get("level"), confidence.get("score")
+    if level is None and score is None:
+        return ""
+    return f" (confidence {level or 'n/a'}, {score if score is not None else 'n/a'})"
+
+
+def agent_walkthrough(incident: Artifact, job_artifacts: Sequence[Artifact]) -> tuple[WalkthroughStep, ...]:
+    """Explain step by step how one incident was analyzed, using only persisted artifacts."""
+    run = job_run_summary(job_artifacts)
+    scoped = incident_evidence(incident, job_artifacts)
+    payload = incident.payload
+    steps: list[WalkthroughStep] = []
+
+    counts = _mapping(run.get("normalization"))
+    steps.append(WalkthroughStep(
+        "Read and clean the data",
+        "done" if counts else "skipped",
+        (f"{counts.get('input', '?')} records read: {counts.get('accepted', 0)} kept, {counts.get('rejected', 0)} rejected, "
+         f"{counts.get('duplicates', 0)} duplicates skipped.",) if counts else ("No run summary was recorded.",),
+    ))
+
+    routing = _mapping(run.get("routing"))
+    steps.append(WalkthroughStep(
+        "Route each event to a layer",
+        "done" if routing else "skipped",
+        ("Events per layer: " + ", ".join(f"{display_label(str(layer))} {count}" for layer, count in routing.items()) + ".",)
+        if routing else ("No routing summary was recorded.",),
+    ))
+
+    window = _mapping(payload.get("time_window"))
+    anomalies = _mapping(payload.get("anomaly_signals"))
+    event_ids = payload.get("event_ids")
+    group_lines = [f"{len(event_ids) if isinstance(event_ids, list) else 0} related events grouped into this incident"
+                   + (f", {window.get('start')} to {window.get('end')}." if window else ".")]
+    if anomalies.get("count") is not None:
+        group_lines.append(f"{anomalies.get('count')} anomaly signals found (errors, CPU at or above 90%, saturation, and similar checks).")
+    steps.append(WalkthroughStep("Group events into an incident", "done", tuple(group_lines)))
+
+    executions = {str(item.get("specialist")): item for item in _items(_mapping(payload.get("specialist_workflow")).get("executions"))}
+    for code, layer, name in SPECIALISTS:
+        execution = executions.get(code)
+        findings = [item.payload for item in scoped.findings if item.payload.get("specialist") == code]
+        if execution is None:
+            steps.append(WalkthroughStep(f"{name} ({code})", "skipped", (f"Not run: this incident has no {display_label(layer)} events.",)))
+            continue
+        status = str(execution.get("status", "unknown"))
+        lines = [f"Status: {display_label(status)} after {execution.get('attempt_count', 1)} attempt(s)."]
+        for finding in findings:
+            detail = _mapping(finding.get("finding"))
+            lines.append(f"Found {display_label(str(detail.get('error_type', 'issue')))}{_confidence(detail.get('confidence'))}.")
+            lines.extend(f"Saw: {item.get('statement')}" for item in _items(detail.get("observations"))[:2])
+        if execution.get("error_code"):
+            lines.append(f"Error: {execution.get('error_code')}")
+        steps.append(WalkthroughStep(f"{name} ({code})", "done" if status == "success" else "failed", tuple(lines)))
+
+    graph = scoped.graph.payload if scoped.graph else {}
+    edges = _items(graph.get("edges"))
+    steps.append(WalkthroughStep(
+        "Correlate across layers",
+        "done" if graph else "skipped",
+        (f"{len(_items(graph.get('nodes')))} events linked by {len(edges)} candidate cause-and-effect edges"
+         + (f"; strongest edge score {max(float(str(edge.get('score', 0))) for edge in edges):.2f}." if edges else "."),)
+        if graph else ("No correlation graph was recorded.",),
+    ))
+
+    report = scoped.report.payload if scoped.report else {}
+    if not report:
+        outcome = display_label(str(payload.get("analysis_outcome", "unknown")))
+        steps.append(WalkthroughStep("Main RCA agent", "skipped", (f"No report: analysis outcome was {outcome}.",)))
+        return tuple(steps)
+    runtime = _mapping(report.get("runtime"))
+    lines = []
+    if runtime.get("model"):
+        lines.append(f"Model: {runtime.get('model')} via {runtime.get('harness', 'harness')}.")
+    lines.append(f"Root cause: {report.get('probable_root_cause')}{_confidence(report.get('confidence'))}")
+    lines.extend(f"Cause → effect: {item.get('summary')}" for item in _items(report.get("causal_chain")))
+    lines.extend(f"Ruled less likely: {item.get('summary')}{_confidence(item.get('confidence'))}"
+                 for item in _items(report.get("alternative_hypotheses")))
+    lines.append("Every claim cites evidence IDs from the input; the report is rejected if it cites an unknown ID.")
+    steps.append(WalkthroughStep("Main RCA agent", "done", tuple(lines)))
+    return tuple(steps)
