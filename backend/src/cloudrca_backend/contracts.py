@@ -236,6 +236,23 @@ class RootCauseHypothesis(ContractModel):
         return self
 
 
+class RemediationKind(StrEnum):
+    MITIGATE = "mitigate"  # stop the impact now
+    FIX = "fix"  # remove the root cause
+    PREVENT = "prevent"  # stop it from happening again
+    INVESTIGATE = "investigate"  # collect what is missing to confirm the cause
+
+
+class Remediation(ContractModel):
+    """A suggested action; like every claim in the report it must cite evidence from the input."""
+
+    action: NonEmptyText
+    kind: RemediationKind
+    layer: Layer
+    rationale: NonEmptyText
+    evidence: tuple[EvidenceReference, ...] = Field(min_length=1)
+
+
 class ModelRuntimeProvenance(ContractModel):
     provider: Identifier
     model: Identifier
@@ -252,6 +269,7 @@ class RCAReport(ContractModel):
     causal_chain: tuple[CausalEdge, ...] = Field(min_length=1)
     evidence: tuple[EvidenceReference, ...] = Field(min_length=1)
     alternative_hypotheses: tuple[RootCauseHypothesis, ...] = Field(default_factory=tuple)
+    remediations: tuple[Remediation, ...] = Field(default_factory=tuple)
     confidence: Confidence
     uncertainty: NonEmptyText | None = None
     runtime: ModelRuntimeProvenance

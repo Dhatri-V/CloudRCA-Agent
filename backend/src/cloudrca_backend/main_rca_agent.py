@@ -287,6 +287,11 @@ REASONING_RULES = (
     "4. If the evidence cannot distinguish the candidates, say so in uncertainty, lower confidence, and name the "
     "missing telemetry that would distinguish them.",
     "5. Never claim evidence for layers listed in telemetry_coverage.unavailable or with no events.",
+    "6. Propose 2 to 5 concrete remediations, ordered by urgency: a mitigate action that stops the impact now, a fix "
+    "for the root cause, and a prevent action (configuration, capacity, alerting); add an investigate action naming "
+    "the missing telemetry when confidence is not high. Each remediation names its layer, explains in rationale why "
+    "the cited evidence calls for it, and cites at least one event ID from INPUT.events. Never invent commands, "
+    "settings, or components that the evidence does not mention.",
 )
 
 
@@ -404,6 +409,11 @@ def validate_main_rca_report(raw: str, request: MainRcaRequest, config: Speciali
             (f"alternative_hypotheses.{hypothesis_index}.evidence.{index}", item)
             for hypothesis_index, hypothesis in enumerate(report.alternative_hypotheses)
             for index, item in enumerate(hypothesis.evidence)
+        ),
+        *(
+            (f"remediations.{remediation_index}.evidence.{index}", item)
+            for remediation_index, remediation in enumerate(report.remediations)
+            for index, item in enumerate(remediation.evidence)
         ),
     ]
     unknown = tuple(

@@ -324,6 +324,61 @@
       "title": "ProvenanceKind",
       "type": "string"
     },
+    "Remediation": {
+      "additionalProperties": false,
+      "description": "A suggested action; like every claim in the report it must cite evidence from the input.",
+      "properties": {
+        "action": {
+          "minLength": 1,
+          "title": "Action",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceReference"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/RemediationKind"
+        },
+        "layer": {
+          "$ref": "#/$defs/Layer"
+        },
+        "rationale": {
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "1.0.0",
+          "default": "1.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "kind",
+        "layer",
+        "rationale",
+        "evidence"
+      ],
+      "title": "Remediation",
+      "type": "object"
+    },
+    "RemediationKind": {
+      "enum": [
+        "mitigate",
+        "fix",
+        "prevent",
+        "investigate"
+      ],
+      "title": "RemediationKind",
+      "type": "string"
+    },
     "RootCauseHypothesis": {
       "additionalProperties": false,
       "properties": {
@@ -452,6 +507,13 @@
       "minLength": 1,
       "title": "Probable Root Cause",
       "type": "string"
+    },
+    "remediations": {
+      "items": {
+        "$ref": "#/$defs/Remediation"
+      },
+      "title": "Remediations",
+      "type": "array"
     },
     "root_cause_component": {
       "$ref": "#/$defs/ComponentRef"

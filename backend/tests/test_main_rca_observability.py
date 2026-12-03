@@ -151,3 +151,28 @@ def test_falsy_injected_logger_is_still_used() -> None:
     logger = FalsyRecorder()
     MainRcaAgent(config(), Transport(["not json", report()]), logger=logger).analyze(request())
     assert logger.named("main_rca_validation_failed")
+
+
+def with_remediation(reference: str) -> str:
+    payload = json.loads(report())
+    payload["remediations"] = [{
+        "action": "Add CPU capacity to vm-1", "kind": "fix", "layer": "vm_guest_os", "rationale": "CPU rose before the errors",
+        "evidence": [{"evidence_id": "cite-2", "kind": "event", "reference_id": reference}],
+    }]
+    return json.dumps(payload)
+
+
+def test_remediations_must_cite_supplied_evidence() -> None:
+    logger = Recorder()
+    with pytest.raises(MainRcaError):
+        MainRcaAgent(config(), Transport([with_remediation("invented-fix"), with_remediation("invented-fix")]), logger=logger).analyze(request())
+    assert {"type": "unknown_evidence_reference", "loc": "remediations.0.evidence.0.reference_id"} in logger.named("main_rca_validation_failed")[0]["issues"]
+
+    result = MainRcaAgent(config(), Transport([with_remediation("event-1")]), logger=Recorder()).analyze(request())
+    assert [(item.kind.value, item.action) for item in result.report.remediations] == [("fix", "Add CPU capacity to vm-1")]
+
+
+def test_prompt_asks_for_evidence_backed_remediations() -> None:
+    transport = Transport([report()])
+    MainRcaAgent(config(), transport, logger=Recorder()).analyze(request())
+    assert "Propose 2 to 5 concrete remediations" in transport.prompts[0]

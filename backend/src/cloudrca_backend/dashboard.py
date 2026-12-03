@@ -322,6 +322,7 @@ def agent_walkthrough(incident: Artifact, job_artifacts: Sequence[Artifact]) -> 
     lines.extend(f"Cause → effect: {item.get('summary')}" for item in _items(report.get("causal_chain")))
     lines.extend(f"Ruled less likely: {item.get('summary')}{_confidence(item.get('confidence'))}"
                  for item in _items(report.get("alternative_hypotheses")))
+    lines.extend(f"Suggested fix ({item.get('kind')}): {item.get('action')}" for item in _items(report.get("remediations")))
     lines.append("Every claim cites evidence IDs from the input; the report is rejected if it cites an unknown ID.")
     steps.append(WalkthroughStep("Main RCA agent", "done", tuple(lines)))
     return tuple(steps)

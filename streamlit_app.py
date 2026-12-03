@@ -45,6 +45,11 @@ STYLE = """
 .rca-card span {color: #4b5563; font-size: .88rem;}
 .rca-root {background: #fff; border-left: 5px solid #2563eb; border-radius: 8px; padding: 1rem 1.2rem; margin: .5rem 0 1rem 0;}
 .rca-root small {color: #6b7280; text-transform: uppercase; letter-spacing: .04em;}
+.rca-fixes {margin-top: .8rem; border-top: 1px solid #e5e7eb; padding-top: .6rem;}
+.rca-fixes ol {margin: .3rem 0 0 0; padding-left: 1.2rem;} .rca-fixes li {margin-bottom: .45rem; color: #111827;}
+.fix-kind {display: inline-block; font-size: .7rem; text-transform: uppercase; background: #dbeafe; color: #1e3a8a;
+  border-radius: 4px; padding: 0 .35rem; margin-right: .3rem;}
+.fix-why {color: #6b7280; font-size: .85rem;}
 .rca-root p {font-size: 1.05rem; margin: .3rem 0 0 0; color: #111827;}
 .rca-walk {position: relative; margin: .4rem 0 1rem 0;}
 .rca-step {display: flex; gap: .8rem; margin-bottom: .6rem;}
@@ -399,8 +404,15 @@ def render_root_cause(report: dict[str, object]) -> None:
     confidence = report.get("confidence")
     level = confidence.get("level") if isinstance(confidence, dict) else confidence
     note = f" · confidence {html.escape(str(level))}" if level is not None else ""
+    fixes = [item for item in report.get("remediations", []) if isinstance(item, dict)] if isinstance(report.get("remediations"), list) else []
+    rows = "".join(
+        f'<li><span class="fix-kind">{html.escape(str(item.get("kind", "")))}</span> {html.escape(str(item.get("action", "")))}'
+        f'<br><span class="fix-why">{html.escape(str(item.get("rationale", "")))}</span></li>'
+        for item in fixes
+    )
+    fixes_html = f'<div class="rca-fixes"><small>Suggested fixes</small><ol>{rows}</ol></div>' if rows else ""
     st.markdown(
-        f'<div class="rca-root"><small>Probable root cause{note}</small><p>{html.escape(root)}</p></div>',
+        f'<div class="rca-root"><small>Probable root cause{note}</small><p>{html.escape(root)}</p>{fixes_html}</div>',
         unsafe_allow_html=True,
     )
 

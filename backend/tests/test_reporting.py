@@ -10,6 +10,7 @@ from cloudrca_backend.contracts import (
     NormalizedEvent,
     Provenance,
     RCAReport,
+    Remediation,
     TimelineEntry,
 )
 from cloudrca_backend.reporting import ReportContext, render_json, render_markdown
@@ -45,3 +46,16 @@ def test_dangling_citation_and_missing_timeline_event_block_rendering() -> None:
     bad_timeline = report().model_copy(update={"timeline": (TimelineEntry(timestamp=UTC, summary="missing", event_ids=("missing",)),)})
     with pytest.raises(ValidationError, match="timeline"):
         ReportContext(report=bad_timeline, events=context().events)
+
+
+def test_markdown_lists_evidence_backed_fixes_and_rejects_dangling_ones() -> None:
+    fix = {"action": "Rebalance guests off host-1", "kind": "mitigate", "layer": "host_hypervisor", "rationale": "Queue saturated",
+           "evidence": [EvidenceReference(evidence_id="e-2", kind="event", reference_id="event-1")]}
+    value = ReportContext(report=report().model_copy(update={"remediations": (Remediation.model_validate(fix),)}), events=context().events)
+    markdown = render_markdown(value)
+    assert "## Suggested fixes" in markdown
+    assert "**mitigate** (host_hypervisor): Rebalance guests off host-1" in markdown
+    assert "## Suggested fixes" not in render_markdown(context())
+    dangling = Remediation.model_validate({**fix, "evidence": [EvidenceReference(evidence_id="e-3", kind="event", reference_id="missing")]})
+    with pytest.raises(ValidationError, match="dangling"):
+        ReportContext(report=report().model_copy(update={"remediations": (dangling,)}), events=context().events)
