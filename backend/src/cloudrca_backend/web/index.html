@@ -6,6 +6,7 @@
 <title>CloudRCA Console</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<script>try { const t = localStorage.getItem("cloudrca-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}</script>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -20,6 +21,7 @@
   <span class="topbar-product">Root cause analysis console</span>
   <div class="topbar-right">
     <span id="backend-status" class="topbar-status"><i></i>Connecting…</span>
+    <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Switch color theme"></button>
     <span class="topbar-utc">UTC</span>
   </div>
 </header>

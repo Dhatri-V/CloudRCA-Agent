@@ -113,17 +113,17 @@ function incidentMap(payload, report) {
   const parts = LAYERS.map(([id, name, detail], index) => {
     const x = 8 + index * 188;
     const kind = id === root ? "root" : affected.has(id) ? "hit" : "idle";
-    const color = { root: "#d91515", hit: "#8d6605", idle: "#8d99a8" }[kind];
-    const fill = { root: "#fff7f7", hit: "#fffce9", idle: "#ffffff" }[kind];
+    const color = { root: "var(--bad)", hit: "var(--warn)", idle: "var(--idle)" }[kind];
+    const fill = { root: "var(--bad-soft)", hit: "var(--warn-soft)", idle: "var(--panel)" }[kind];
     const label = { root: "Root cause", hit: "Affected", idle: "No data" }[kind];
-    const arrow = index ? `<path d="M${x - 26} 54h16m-5 -4 5 4-5 4" fill="none" stroke="#8d99a8" stroke-width="1.5"/>` : "";
-    return `${arrow}<rect x="${x}" y="10" width="164" height="88" rx="10" fill="${fill}" stroke="${color}" stroke-width="${kind === "root" ? 2.5 : 1.5}"${kind === "idle" ? ' stroke-dasharray="5 4"' : ""}/>
-      <g transform="translate(${x + 26} 42) scale(1.15)" fill="none" stroke="${color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${MAP_ICON[id]}"/></g>
-      <text x="${x + 48}" y="39" font-size="15" font-weight="700" fill="#000716">${name}</text>
-      <text x="${x + 48}" y="57" font-size="12" fill="#5f6b7a">${detail}</text>
-      <text x="${x + 16}" y="86" font-size="12" font-weight="700" fill="${color}">${label}</text>`;
+    const arrow = index ? `<path d="M${x - 26} 54h16m-5 -4 5 4-5 4" style="fill:none;stroke:var(--idle);stroke-width:1.5"/>` : "";
+    return `${arrow}<rect x="${x}" y="10" width="164" height="88" rx="10" style="fill:${fill};stroke:${color};stroke-width:${kind === "root" ? 2.5 : 1.5}"${kind === "idle" ? ' stroke-dasharray="5 4"' : ""}/>
+      <g transform="translate(${x + 26} 42) scale(1.15)" style="fill:none;stroke:${color};stroke-width:1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${MAP_ICON[id]}"/></g>
+      <text x="${x + 48}" y="39" font-size="15" font-weight="700" style="fill:var(--ink)">${name}</text>
+      <text x="${x + 48}" y="57" font-size="12" style="fill:var(--muted)">${detail}</text>
+      <text x="${x + 16}" y="86" font-size="12" font-weight="700" style="fill:${color}">${label}</text>`;
   }).join("");
-  const legend = '<div class="legend"><span><i style="background:#d91515"></i>Root cause</span><span><i style="background:#8d6605"></i>Affected</span><span><i style="background:#fff;border:1px dashed #8d99a8"></i>No data</span></div>';
+  const legend = '<div class="legend"><span><i style="background:var(--bad)"></i>Root cause</span><span><i style="background:var(--warn)"></i>Affected</span><span><i style="background:var(--panel);border:1px dashed var(--idle)"></i>No data</span></div>';
   return container("Incident map", `<div class="map"><svg viewBox="0 0 760 108" role="img" aria-label="Stack from application to host; root cause layer: ${esc(layerName(root))}">${parts}</svg></div>`,
     { description: "Where the problem started and which layers it reached.", actions: legend });
 }
@@ -411,6 +411,26 @@ async function checkBackend() {
     badge.lastChild.textContent = "API unreachable";
   }
 }
+// ---------- theme ----------
+const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+const prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
+const currentTheme = () => document.documentElement.dataset.theme || (prefersDark.matches ? "dark" : "light");
+function drawToggle() {
+  const dark = currentTheme() === "dark";
+  const button = document.getElementById("theme-toggle");
+  button.innerHTML = `${dark ? SUN : MOON}${dark ? "Light" : "Dark"}`;
+  button.setAttribute("aria-label", `Switch to ${dark ? "light" : "dark"} theme`);
+}
+document.getElementById("theme-toggle").addEventListener("click", () => {
+  const next = currentTheme() === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("cloudrca-theme", next); } catch { /* the choice just is not remembered */ }
+  drawToggle();
+});
+prefersDark.addEventListener("change", drawToggle);
+drawToggle();
+
 window.addEventListener("hashchange", route);
 checkBackend();
 route();
