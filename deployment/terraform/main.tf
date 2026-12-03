@@ -11,7 +11,7 @@ terraform {
 
 provider "aws" {
   region  = var.region
-  profile = var.aws_profile
+  profile = var.aws_profile == "" ? null : var.aws_profile # empty: use AWS_* environment credentials
   default_tags {
     tags = { Project = "cloudrca", Environment = "demo", ManagedBy = "terraform" }
   }
