@@ -442,10 +442,38 @@ def render_incidents(settings: DashboardSettings) -> None:
             st.rerun()
 
 
+def pick_incident(settings: DashboardSettings) -> str | None:
+    """Default to the chosen incident, else the newest one with a root cause, and let the viewer switch."""
+    try:
+        page = client(settings).list_incidents({}, limit=50)
+    except BackendClientError:
+        st.info("The backend is not reachable, so no incident can be shown. Check the connection in the sidebar.")
+        return None
+    items = sorted(page.items, key=lambda item: str(item.payload.get("timestamp", "")), reverse=True)
+    if not items:
+        st.markdown('<div class="rca-empty">No incidents yet. Open <b>Analyze</b> and try the sample incident.</div>', unsafe_allow_html=True)
+        return None
+    ids = [item.artifact_id for item in items]
+    chosen = st.session_state.get("selected_incident_id")
+    if chosen not in ids:
+        reported = [item.artifact_id for item in items if item.payload.get("analysis_outcome") == "rca_reported"]
+        chosen = reported[0] if reported else ids[0]
+    labels = {
+        item.artifact_id: f"{short_time(item.payload.get('timestamp'))} · {friendly(str(item.payload.get('analysis_outcome', 'unknown')))} · {incident_summary(item.payload)[:90]}"
+        for item in items
+    }
+    if isinstance(st.session_state.get("selected_incident_id"), str) and st.session_state["selected_incident_id"] not in ids:
+        ids.insert(0, st.session_state["selected_incident_id"])
+        labels[ids[0]] = "Selected incident"
+        chosen = ids[0]
+    picked = st.selectbox("Incident", ids, index=ids.index(chosen), format_func=lambda value: labels.get(value, value))
+    st.session_state["selected_incident_id"] = picked
+    return str(picked)
+
+
 def render_detail(settings: DashboardSettings) -> None:
-    incident_id = st.session_state.get("selected_incident_id")
-    if not isinstance(incident_id, str):
-        st.info("No incident is selected. Choose Open incident from the incident list.")
+    incident_id = pick_incident(settings)
+    if incident_id is None:
         return
     try:
         incident = client(settings).incident(incident_id)
