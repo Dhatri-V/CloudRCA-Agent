@@ -375,7 +375,7 @@ def render_overview(settings: DashboardSettings) -> None:
     elif page is None or not page.items:
         st.info("No analysis is selected. Upload data to begin a local RCA run.")
     if page is not None:
-        render_spotlight(settings, list(page.items))
+        render_spotlight(settings)
     st.subheader("How it works")
     st.markdown(f'<div class="rca-flow">{flow}</div>', unsafe_allow_html=True)
     st.subheader("Recent incidents")
@@ -438,7 +438,21 @@ def incident_map(incident: dict[str, object], report: dict[str, object] | None) 
     )
 
 
-def render_spotlight(settings: DashboardSettings, items: list[Artifact]) -> None:
+def all_incidents(settings: DashboardSettings, page_size: int = 50) -> list[Artifact]:
+    """Every incident across all pages, so the newest one is never hidden behind pagination."""
+    items: list[Artifact] = []
+    while True:
+        page = client(settings).list_incidents({}, offset=len(items), limit=page_size)
+        items.extend(page.items)
+        if not page.items or len(items) >= page.total:
+            return items
+
+
+def render_spotlight(settings: DashboardSettings) -> None:
+    try:
+        items = all_incidents(settings)
+    except BackendClientError:
+        return
     reported = sorted(
         (item for item in items if item.payload.get("analysis_outcome") == "rca_reported"),
         key=lambda item: str(item.payload.get("timestamp", "")), reverse=True,
@@ -651,11 +665,11 @@ def render_incidents(settings: DashboardSettings) -> None:
 def pick_incident(settings: DashboardSettings) -> str | None:
     """Default to the chosen incident, else the newest one with a root cause, and let the viewer switch."""
     try:
-        page = client(settings).list_incidents({}, limit=50)
+        found = all_incidents(settings)
     except BackendClientError:
         st.info("The backend is not reachable, so no incident can be shown. Check the connection in the sidebar.")
         return None
-    items = sorted(page.items, key=lambda item: str(item.payload.get("timestamp", "")), reverse=True)
+    items = sorted(found, key=lambda item: str(item.payload.get("timestamp", "")), reverse=True)
     if not items:
         st.markdown('<div class="rca-empty">No incidents yet. Open <b>Analyze</b> and try the sample incident.</div>', unsafe_allow_html=True)
         return None

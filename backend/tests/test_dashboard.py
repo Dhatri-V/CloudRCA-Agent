@@ -188,3 +188,24 @@ def test_streamlit_analysis_page_explains_partial_completion() -> None:
     app.run()
 
     assert "completed partially" in app.warning[0].value
+
+
+def test_all_incidents_reads_every_page() -> None:
+    import importlib.util
+    from unittest.mock import patch
+
+    spec = importlib.util.spec_from_file_location("streamlit_app_module", Path(__file__).parents[2] / "streamlit_app.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    with patch("streamlit.set_page_config"), patch.object(BackendClient, "list_incidents", side_effect=BackendClientError("offline")):
+        spec.loader.exec_module(module)
+    from cloudrca_backend.api import Artifact, ArtifactKind, Page
+
+    incidents = [Artifact(artifact_id=f"a-{index}", job_id="job", kind=ArtifactKind.INCIDENT, payload={"n": index}) for index in range(7)]
+
+    def pages(_self: object, _filters: object, offset: int = 0, limit: int = 20) -> Page:
+        return Page(items=tuple(incidents[offset:offset + limit]), total=len(incidents), offset=offset, limit=limit)
+
+    with patch.object(BackendClient, "list_incidents", pages):
+        found = module.all_incidents(DashboardSettings(), page_size=3)
+    assert [item.artifact_id for item in found] == [f"a-{index}" for index in range(7)]
