@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import html
 import json
+import time
+from pathlib import Path
 
 import plotly.graph_objects as go
 import streamlit as st
@@ -19,13 +22,48 @@ from cloudrca_backend.dashboard import (
     outcome_tone,
 )
 
+SAMPLE_DATASET = Path(__file__).parent / "config" / "samples" / "redis_vm_cpu_incident.jsonl"
+LAYERS = (("Application", "application"), ("Database", "database"), ("VM", "vm_guest_os"), ("Hypervisor", "host_hypervisor"))
+PIPELINE_STEPS = (
+    ("Upload", "JSON or JSONL logs and metrics"),
+    ("Group", "Events are cleaned and grouped into incidents"),
+    ("Specialists", "Database, VM and hypervisor agents read the evidence"),
+    ("Correlate", "Signals from each layer are linked in time"),
+    ("Report", "The main RCA agent names a root cause and cites evidence IDs"),
+)
+STYLE = """
+<style>
+.block-container {padding-top: 2rem; max-width: 1200px;}
+.rca-hero {padding: 1.1rem 1.4rem; border-radius: 12px; background: linear-gradient(120deg, #1e3a8a, #2563eb);
+  color: #fff; margin-bottom: 1.2rem;}
+.rca-hero h1 {color: #fff; font-size: 1.6rem; margin: 0; padding: 0;}
+.rca-hero p {color: #dbeafe; margin: .25rem 0 0 0;}
+.rca-steps {display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .75rem; margin-bottom: 1rem;}
+.rca-card {background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: .9rem 1rem; height: 100%;}
+.rca-card b {display: block; color: #1e3a8a; margin-bottom: .25rem;}
+.rca-card span {color: #4b5563; font-size: .88rem;}
+.rca-root {background: #fff; border-left: 5px solid #2563eb; border-radius: 8px; padding: 1rem 1.2rem; margin: .5rem 0 1rem 0;}
+.rca-root small {color: #6b7280; text-transform: uppercase; letter-spacing: .04em;}
+.rca-root p {font-size: 1.05rem; margin: .3rem 0 0 0; color: #111827;}
+[data-testid="stMetric"] {background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: .6rem .9rem;}
+</style>
+"""
+SUBTITLES = {
+    "Overview": "Evidence-backed root cause analysis across database, VM and hypervisor layers.",
+    "Analyze": "Upload logs and metrics, then let the agents find the root cause.",
+    "Incidents": "Every incident CloudRCA has grouped, with filters.",
+    "Evidence": "The RCA report, findings and the exact events behind them.",
+}
+
 
 def render() -> None:
     st.set_page_config(page_title="CloudRCA", page_icon="🔎", layout="wide")
+    st.markdown(STYLE, unsafe_allow_html=True)
     settings = DashboardSettings.from_environment()
 
     with st.sidebar:
-        st.title("CloudRCA")
+        st.title("🔎 CloudRCA")
+        st.caption("Cross-layer cloud root cause analysis")
         page = st.radio("Navigate", ("Overview", "Analyze", "Incidents", "Evidence"), label_visibility="visible")
         st.caption(f"Backend: {settings.backend_url}")
         if st.button("Check backend connection", use_container_width=True):
@@ -36,10 +74,10 @@ def render() -> None:
             else:
                 st.success(f"Backend status: {display_label(str(status))}")
 
-    st.title(page)
+    st.markdown(f'<div class="rca-hero"><h1>{page}</h1><p>{SUBTITLES[page]}</p></div>', unsafe_allow_html=True)
     st.caption("All timestamps and evidence are displayed in UTC.")
     if page == "Overview":
-        st.info("No analysis is selected. Upload data to begin a local RCA run.")
+        render_overview(settings)
     elif page == "Analyze":
         render_analysis(settings)
     elif page == "Incidents":
@@ -52,16 +90,65 @@ def client(settings: DashboardSettings) -> BackendClient:
     return BackendClient(settings)
 
 
+def render_overview(settings: DashboardSettings) -> None:
+    job = st.session_state.get("job")
+    if isinstance(job, Job):
+        st.info(f"Latest analysis: {display_label(job.status.value)}. Open Analyze to see its results.")
+    else:
+        st.info("No analysis is selected. Upload data to begin a local RCA run.")
+    st.subheader("How CloudRCA works")
+    cards = "".join(
+        f'<div class="rca-card"><b>{number}. {name}</b><span>{text}</span></div>'
+        for number, (name, text) in enumerate(PIPELINE_STEPS, 1)
+    )
+    st.markdown(f'<div class="rca-steps">{cards}</div>', unsafe_allow_html=True)
+    st.subheader("Recent incidents")
+    try:
+        page = client(settings).list_incidents({})
+    except BackendClientError:
+        st.caption("The backend is not reachable, so recent incidents cannot be shown.")
+        return
+    reported = [item for item in page.items if item.payload.get("analysis_outcome") == "rca_reported"]
+    layers = {str(item.payload.get("layer")) for item in page.items if item.payload.get("layer")}
+    total, with_report, layer_count = st.columns(3)
+    total.metric("Incidents", page.total)
+    with_report.metric("With an RCA report (recent)", len(reported))
+    layer_count.metric("Layers involved (recent)", len(layers))
+    if page.items:
+        st.dataframe(
+            [
+                {
+                    "summary": incident_summary(item.payload),
+                    "outcome": display_label(str(item.payload.get("analysis_outcome", "unknown"))),
+                    "layer": item.payload.get("layer"),
+                    "start (UTC)": item.payload.get("timestamp"),
+                }
+                for item in page.items[:10]
+            ],
+            use_container_width=True,
+            hide_index=True,
+        )
+    else:
+        st.caption("No incidents yet. Open Analyze and try the sample incident.")
+
+
+def upload(settings: DashboardSettings, filename: str, content: bytes, content_type: str) -> None:
+    with st.spinner("Validating dataset…"):
+        try:
+            st.session_state["dataset"] = client(settings).upload_dataset(filename, content, content_type)
+            st.session_state.pop("job", None)
+        except BackendClientError as error:
+            st.error(str(error))
+
+
 def render_analysis(settings: DashboardSettings) -> None:
     uploaded = st.file_uploader("Dataset", type=("json", "jsonl"), help="Upload a JSON or JSONL local log dataset.")
     if uploaded is not None and st.button("Upload and validate", type="primary"):
-        with st.spinner("Validating dataset…"):
-            try:
-                st.session_state["dataset"] = client(settings).upload_dataset(
-                    uploaded.name, uploaded.getvalue(), uploaded.type or "application/octet-stream"
-                )
-            except BackendClientError as error:
-                st.error(str(error))
+        upload(settings, uploaded.name, uploaded.getvalue(), uploaded.type or "application/octet-stream")
+    if SAMPLE_DATASET.exists() and st.button(
+        "No data? Try the sample incident", help="A small synthetic incident: a Redis pod slowed by CPU starvation on its VM."
+    ):
+        upload(settings, SAMPLE_DATASET.name, SAMPLE_DATASET.read_bytes(), "application/json")
 
     dataset = st.session_state.get("dataset")
     if isinstance(dataset, Dataset):
@@ -114,6 +201,15 @@ def render_job(settings: DashboardSettings, job: Job) -> None:
         st.error(job.error or "Analysis failed.")
     if status in {"completed", "partial", "failed"}:
         render_job_results(settings, job)
+    elif st.toggle("Refresh automatically", value=True):
+        st.caption("Checking again every 5 seconds. The agents usually need a few minutes.")
+        time.sleep(5)
+        try:
+            st.session_state["job"] = client(settings).get_job(job.job_id)
+        except BackendClientError as error:
+            st.error(str(error))
+            return
+        st.rerun()
 
 
 def render_job_results(settings: DashboardSettings, job: Job) -> None:
@@ -129,6 +225,8 @@ def render_job_results(settings: DashboardSettings, job: Job) -> None:
         accepted.metric("Events analyzed", normalization.get("accepted", 0))
         rejected.metric("Records rejected", normalization.get("rejected", 0))
         duplicates.metric("Duplicates skipped", normalization.get("duplicates", 0))
+    for report in (item for item in artifacts if item.kind.value == "report"):
+        render_root_cause(report.payload)
     incidents = [item for item in artifacts if item.kind.value == "incident"]
     st.subheader("Incidents from this analysis")
     if not incidents:
@@ -211,8 +309,7 @@ def render_detail(settings: DashboardSettings) -> None:
     if isinstance(outcome, str):
         getattr(st, outcome_tone(outcome))(f"Analysis outcome: {display_label(outcome)}")
     cards = st.columns(4)
-    layers = (("Application", "application"), ("Database", "database"), ("VM", "vm_guest_os"), ("Hypervisor", "host_hypervisor"))
-    for card, (name, identifier) in zip(cards, layers, strict=True):
+    for card, (name, identifier) in zip(cards, LAYERS, strict=True):
         card.metric(name, display_label(layer_state(payload, identifier)))
     uncertainty = payload.get("uncertainty")
     if isinstance(uncertainty, str) and uncertainty:
@@ -244,6 +341,7 @@ def render_report(settings: DashboardSettings, incident: dict[str, object], pers
         st.error(str(error))
         return
     st.subheader("RCA report")
+    render_root_cause(report)
     root = report.get("probable_root_cause")
     if isinstance(root, str):
         st.warning(f"Probable root cause (hypothesis): {root}")
@@ -260,6 +358,19 @@ def render_report(settings: DashboardSettings, incident: dict[str, object], pers
     rendered = report.get("markdown")
     markdown = rendered if isinstance(rendered, str) else f"# RCA report\n\n## Probable root cause (hypothesis)\n\n{root or 'Not available'}\n\n## Evidence\n\n{exported}\n"
     st.download_button("Download report Markdown", markdown, file_name=f"{report_id}.md", mime="text/markdown")
+
+
+def render_root_cause(report: dict[str, object]) -> None:
+    root = report.get("probable_root_cause")
+    if not isinstance(root, str):
+        return
+    confidence = report.get("confidence")
+    level = confidence.get("level") if isinstance(confidence, dict) else confidence
+    note = f" · confidence {html.escape(str(level))}" if level is not None else ""
+    st.markdown(
+        f'<div class="rca-root"><small>Probable root cause{note}</small><p>{html.escape(root)}</p></div>',
+        unsafe_allow_html=True,
+    )
 
 
 def render_timeline_and_graph(payload: dict[str, object]) -> None:

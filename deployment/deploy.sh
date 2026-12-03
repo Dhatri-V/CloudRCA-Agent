@@ -24,7 +24,7 @@ bucket="$(terraform state show -no-color aws_s3_bucket.build_source | awk -F'"' 
 echo "Step 2/4: upload the source zip"
 zip_file="$(mktemp -d)/source.zip"
 git -C "$repo_root" ls-files -co --exclude-standard -- pyproject.toml uv.lock README.md src backend/src config \
-  streamlit_app.py deployment/Dockerfile .dockerignore | (cd "$repo_root" && zip -q "$zip_file" -@)
+  streamlit_app.py .streamlit deployment/Dockerfile .dockerignore | (cd "$repo_root" && zip -q "$zip_file" -@)
 aws s3 cp "$zip_file" "s3://$bucket/source.zip" --profile "$profile" --region "$region" --only-show-errors
 
 echo "Step 3/4: build and push images in CodeBuild (tag $tag)"

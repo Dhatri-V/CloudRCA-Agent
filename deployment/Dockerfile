@@ -20,6 +20,7 @@ COPY backend/src ./backend/src
 RUN uv pip install --system --no-deps . && rm -rf build *.egg-info
 COPY config ./config
 COPY streamlit_app.py ./
+COPY .streamlit ./.streamlit
 RUN useradd --system --uid 10001 --home-dir /app cloudrca && mkdir -p /app/data /app/knowledge && chown cloudrca /app/data
 ENV CLOUDRCA_PROFILE=demo \
     CLOUDRCA_DATA_DIR=/app/data \
