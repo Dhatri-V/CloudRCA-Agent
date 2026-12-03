@@ -143,8 +143,8 @@ def test_streamlit_shows_real_job_results_and_scoped_report(
         app.sidebar.radio[0].set_value("Evidence").run()
         assert not app.exception
         assert {"RCA report", "Findings", "Evidence and provenance"} <= {item.value for item in app.subheader}
-        assert any("Rca Reported" in item.value for item in app.success)
-        assert any("Probable root cause (hypothesis)" in item.value for item in app.warning)
+        assert any("Root cause found" in item.value for item in app.markdown)
+        assert any("Probable root cause (hypothesis)" in item.value and str(reported.payload["summary"])[:40] in item.value for item in app.markdown)
         assert "Model confidence: low (0.4)" in [item.value for item in app.caption]
         assert len(app.expander) == 1 + len(reported.payload["event_ids"])  # type: ignore[arg-type]
 
