@@ -38,3 +38,9 @@ variable "worker_max_tasks" {
   type        = number
   default     = 3
 }
+
+variable "alert_email" {
+  description = "Email address for CloudWatch alarm notifications (empty: no email subscription)"
+  type        = string
+  default     = ""
+}

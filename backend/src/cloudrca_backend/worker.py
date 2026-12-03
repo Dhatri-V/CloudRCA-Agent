@@ -10,6 +10,7 @@ from types import FrameType
 import structlog
 
 from .api import AnalysisRunner, JobRepository, JobStatus, execute_job
+from .blob_store import blob_store_from_env
 from .job_queue import JobQueue, QueuedJob, SqsJobQueue
 
 logger = structlog.get_logger(__name__)
@@ -49,7 +50,7 @@ def main() -> None:
     if not queue_url:
         raise SystemExit("CLOUDRCA_JOB_QUEUE_URL is required for the worker")
     database = os.getenv("CLOUDRCA_DATABASE_URL", "") or os.getenv("CLOUDRCA_API_DATABASE", "data/cloudrca.sqlite3")
-    repository = JobRepository(database)
+    repository = JobRepository(database, blob_store_from_env())
     runner = build_production_pipeline(repository.dataset_content)
     stopping = False
 

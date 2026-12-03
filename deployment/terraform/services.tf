@@ -182,6 +182,7 @@ locals {
   queue_env = [
     { name = "CLOUDRCA_JOB_QUEUE_URL", value = aws_sqs_queue.jobs.url },
     { name = "AWS_REGION", value = var.region },
+    { name = "CLOUDRCA_BLOB_BUCKET", value = aws_s3_bucket.data.bucket },
   ]
   database_secret = [{ name = "CLOUDRCA_DATABASE_URL", valueFrom = aws_secretsmanager_secret.database_url.arn }]
   # Specialists and the main RCA agent both call OpenRouter on AWS (the laptop's Ollama is not reachable).
@@ -341,4 +342,5 @@ resource "aws_cloudwatch_metric_alarm" "dead_letters" {
   threshold           = 0
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
 }

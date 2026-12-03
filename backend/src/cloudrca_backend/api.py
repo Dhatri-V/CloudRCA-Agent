@@ -38,6 +38,7 @@ from sqlalchemy import (
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.pool import NullPool
 
+from .blob_store import BlobStore, blob_store_from_env
 from .job_queue import JobQueue
 
 logger = structlog.get_logger(__name__)
@@ -183,9 +184,11 @@ def _dataset(row: Row[Any]) -> Dataset:
 
 
 class JobRepository:
-    def __init__(self, database: Path | str) -> None:
+    def __init__(self, database: Path | str, blobs: BlobStore | None = None) -> None:
+        """With ``blobs`` set (S3 on AWS), dataset files live in object storage and finished reports are archived there."""
         self.database = database
         self.engine = database_engine(database)
+        self.blobs = blobs
         self.migrate()
 
     def migrate(self) -> None:
@@ -240,6 +243,11 @@ class JobRepository:
         if rows:
             with self.engine.begin() as connection:
                 connection.execute(insert(artifacts_table), rows)
+            if self.blobs is not None:
+                for row in rows:
+                    if row["kind"] == ArtifactKind.REPORT.value:
+                        key = f"reports/{job_id}/{row['artifact_id']}.json"
+                        self.blobs.put(key, str(row["payload"]).encode(), "application/json")
         return len(rows)
 
     def artifacts(self, job_id: str) -> tuple[Artifact, ...]:
@@ -314,9 +322,13 @@ class JobRepository:
         if not validation["valid"]:
             raise ValueError(str(validation["error"]))
         dataset = Dataset(dataset_id=str(uuid4()), filename=filename, sha256=hashlib.sha256(content).hexdigest(), validation=validation)
+        stored = content
+        if self.blobs is not None:
+            self.blobs.put(dataset_key(dataset.dataset_id), content, "application/octet-stream")
+            stored = b""  # the database keeps only the metadata; the file is in object storage
         with self.engine.begin() as connection:
             connection.execute(insert(datasets_table).values(
-                dataset_id=dataset.dataset_id, idempotency_key=idempotency_key, filename=filename, content=content,
+                dataset_id=dataset.dataset_id, idempotency_key=idempotency_key, filename=filename, content=stored,
                 sha256=dataset.sha256, validation=json.dumps(validation),
             ))
         return dataset
@@ -326,7 +338,12 @@ class JobRepository:
             row = connection.execute(
                 select(datasets_table.c.filename, datasets_table.c.content).where(datasets_table.c.dataset_id == dataset_id)
             ).first()
-        return (str(row.filename), bytes(row.content)) if row else None
+        if row is None:
+            return None
+        content = bytes(row.content)
+        if not content and self.blobs is not None:
+            content = self.blobs.get(dataset_key(dataset_id))
+        return str(row.filename), content
 
     def dataset(self, dataset_id: str) -> Dataset | None:
         with self.engine.connect() as connection:
@@ -364,6 +381,10 @@ def configured_jcode() -> bool:
 
 def configured_provider() -> bool:
     return bool(os.getenv(os.getenv("CLOUDRCA_GLM_API_KEY_ENV", "ZHIPU_API_KEY")))
+
+
+def dataset_key(dataset_id: str) -> str:
+    return f"datasets/{dataset_id}"
 
 
 def validate_dataset(filename: str, content: bytes) -> dict[str, object]:
@@ -415,9 +436,10 @@ def create_app(
     jcode_ready: CapabilityProbe = configured_jcode,
     provider_ready: CapabilityProbe = configured_provider,
     queue: JobQueue | None = None,
+    blobs: BlobStore | None = None,
 ) -> FastAPI:
     """With ``queue`` set, jobs go to the queue for the worker service instead of running inside the API."""
-    repository = JobRepository(database)
+    repository = JobRepository(database, blobs)
     app = FastAPI(title="CloudRCA API", version="1.0.0")
 
     def dispatch(job_id: str, tasks: BackgroundTasks) -> None:
@@ -596,7 +618,7 @@ def main() -> None:
     if queue_url:
         from .job_queue import SqsJobQueue
 
-        uvicorn.run(create_app(database, queue=SqsJobQueue(queue_url)), host=host, port=port)
+        uvicorn.run(create_app(database, queue=SqsJobQueue(queue_url), blobs=blob_store_from_env()), host=host, port=port)
         return
     from .pipeline import build_production_pipeline
 
