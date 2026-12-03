@@ -48,6 +48,7 @@ def _references(report: RCAReport) -> Iterable[EvidenceReference]:
     yield from report.evidence
     yield from (reference for edge in report.causal_chain for reference in edge.evidence)
     yield from (reference for hypothesis in report.alternative_hypotheses for reference in hypothesis.evidence)
+    yield from (reference for remediation in report.remediations for reference in remediation.evidence)
 
 
 def render_json(context: ReportContext) -> str:
@@ -73,6 +74,13 @@ def render_markdown(context: ReportContext) -> str:
     lines.extend(f"- {edge.summary} [hypothesis; evidence: {', '.join(reference.reference_id for reference in edge.evidence)}]" for edge in report.causal_chain)
     lines.extend(("", "## Alternatives"))
     lines.extend(f"- {item.summary} ({item.confidence.level.value})" for item in report.alternative_hypotheses or ())
+    if report.remediations:
+        lines.extend(("", "## Suggested fixes"))
+        lines.extend(
+            f"- **{item.kind.value}** ({item.layer.value}): {item.action} — {item.rationale} "
+            f"[evidence: {', '.join(reference.reference_id for reference in item.evidence)}]"
+            for item in report.remediations
+        )
     lines.extend(("", "## Evidence"))
     lines.extend(f"- [{reference.kind.value}] {reference.reference_id}" for reference in report.evidence)
     if report.uncertainty:
