@@ -17,6 +17,8 @@ from uuid import uuid4
 import structlog
 import uvicorn
 from fastapi import BackgroundTasks, Body, FastAPI, File, Header, HTTPException, Response, UploadFile
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import (
     Column,
@@ -430,6 +432,9 @@ def execute_job(repository: JobRepository, runner: AnalysisRunner, job_id: str) 
             logger.error("analysis_job_state_not_recorded", job_id=job_id, error_type=type(transition_error).__name__)
 
 
+WEB_DIR = Path(__file__).parent / "web"  # the browser console, served at /ui
+
+
 def create_app(
     database: Path | str = Path("data/cloudrca.sqlite3"),
     runner: AnalysisRunner = default_runner,
@@ -452,6 +457,12 @@ def create_app(
             logger.error("analysis_job_not_queued", job_id=job_id, error_type=type(exc).__name__)
             repository.transition(job_id, JobStatus.CANCELLED, "could not queue the analysis job; retry it")
             raise HTTPException(status_code=503, detail="analysis queue unavailable") from None
+
+    @app.get("/", include_in_schema=False)
+    def home() -> RedirectResponse:
+        return RedirectResponse("/ui/")
+
+    app.mount("/ui", StaticFiles(directory=WEB_DIR, html=True), name="ui")
 
     @app.get("/healthz")
     def health() -> dict[str, str]:
