@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import time
 from datetime import datetime
 from pathlib import Path
 
-import plotly.graph_objects as go
 import streamlit as st
 from cloudrca_backend.api import Artifact, Dataset, Job, Page
 from cloudrca_backend.dashboard import (
@@ -21,7 +21,6 @@ from cloudrca_backend.dashboard import (
     incident_summary,
     job_run_summary,
     layer_state,
-    outcome_tone,
 )
 
 SAMPLE_DATASET = Path(__file__).parent / "config" / "samples" / "redis_vm_cpu_incident.jsonl"
@@ -85,7 +84,7 @@ section[data-testid="stSidebar"] .stButton button {background: #1e293b; border: 
 .rca-list {background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden;}
 .rca-row {display: flex; align-items: center; gap: 1rem; padding: .85rem 1.1rem; border-bottom: 1px solid var(--line);}
 .rca-row:last-child {border-bottom: none;}
-.rca-row .text {flex: 1; color: var(--ink); font-size: .93rem; line-height: 1.4;}
+.rca-list:has(+ *) {margin-bottom: 0;} .rca-row .text {flex: 1; color: var(--ink); font-size: .93rem; line-height: 1.4;}
 .rca-row .meta {display: flex; gap: .4rem; align-items: center; white-space: nowrap;}
 .rca-row time {color: var(--muted); font-size: .8rem; min-width: 8.5rem; text-align: right;}
 .pill {display: inline-block; font-size: .72rem; font-weight: 600; padding: .15rem .55rem; border-radius: 999px;}
@@ -115,6 +114,39 @@ section[data-testid="stSidebar"] .stButton button {background: #1e293b; border: 
 .rca-body b {color: var(--ink);} .rca-body .tag {font-size: .7rem; font-weight: 600; color: var(--muted); margin-left: .45rem;
   text-transform: uppercase; letter-spacing: .05em;}
 .rca-body ul {margin: .35rem 0 0 0; padding-left: 1.1rem;} .rca-body li {color: #334155; font-size: .9rem; margin-bottom: .15rem;}
+.chips {display: flex; flex-wrap: wrap; gap: .5rem; margin: .2rem 0 1rem 0;}
+.chip {background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: .25rem .8rem; font-size: .85rem; color: var(--muted);}
+.chip b {color: var(--ink);}
+.incident-head {background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.3rem; margin-bottom: .3rem;}
+.incident-head .meta {display: flex; flex-wrap: wrap; gap: .5rem; align-items: center;}
+.incident-head .when {color: var(--muted); font-size: .82rem; margin-left: .3rem;}
+.incident-head h2 {font-size: 1.15rem; line-height: 1.45; margin: .6rem 0 .8rem 0; padding: 0; font-weight: 600;}
+.pill.sev {background: #f1f5f9; color: #334155;}
+.layers {display: flex; flex-wrap: wrap; gap: .5rem;}
+.layer-chip {display: inline-flex; align-items: center; gap: .4rem; border: 1px solid var(--line); border-radius: 8px; padding: .3rem .65rem;
+  font-size: .82rem; font-weight: 600; color: var(--ink);}
+.layer-chip em {font-style: normal; font-weight: 400; color: var(--muted);}
+.layer-chip i {width: .5rem; height: .5rem; border-radius: 50%; background: #cbd5e1;}
+.layer-chip.available i {background: var(--ok);}
+.rca-grid {display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; margin: .2rem 0 1rem 0;}
+@media (max-width: 900px) {.rca-grid {grid-template-columns: 1fr;}}
+.rca-grid .stack {display: flex; flex-direction: column; gap: 1rem;}
+.rca-panel {background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: .9rem 1.1rem;}
+.rca-panel small {color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .07em; font-size: .7rem;}
+.rca-panel ul {margin: .4rem 0 0 0; padding-left: 1.1rem;} .rca-panel li {font-size: .9rem; color: #334155; margin-bottom: .3rem;}
+.rca-panel p {font-size: .88rem; color: #334155; margin: .4rem 0 0 0; line-height: 1.5;}
+.rca-panel.unsure {background: var(--warn-soft); border-color: #fde68a;}
+.rca-panel.chain ol {list-style: none; padding: 0; margin: .6rem 0 0 0;}
+.rca-panel.chain li {display: flex; gap: .7rem; position: relative; padding-bottom: .8rem; font-size: .9rem; color: var(--ink);}
+.rca-panel.chain li span {flex: 0 0 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--brand-soft); color: var(--brand);
+  font-size: .75rem; font-weight: 700; display: flex; align-items: center; justify-content: center; z-index: 1;}
+.rca-panel.chain li:not(:last-child)::before {content: ""; position: absolute; left: .72rem; top: 1.5rem; bottom: 0; width: 2px; background: var(--line);}
+.rca-timeline {list-style: none; padding: 0; margin: .2rem 0 1rem 0; background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden;}
+.rca-timeline li {display: flex; gap: 1rem; padding: .6rem 1.1rem; border-bottom: 1px solid var(--line); font-size: .9rem;}
+.rca-timeline li:last-child {border-bottom: none;}
+.rca-timeline time {font-family: ui-monospace, Menlo, monospace; color: var(--brand); font-size: .82rem; flex: 0 0 4.5rem; padding-top: .05rem;}
+.rca-timeline span {color: var(--ink);}
+[data-testid="stExpander"] details {border-radius: 10px; background: #fff;}
 [data-testid="stMetric"] {background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: .8rem 1rem;}
 </style>
 """
@@ -134,7 +166,7 @@ def render() -> None:
     with st.sidebar:
         st.title("CloudRCA")
         st.caption("Cross-layer root cause analysis")
-        page = st.radio("Navigate", ("Overview", "Analyze", "Incidents", "Evidence"), label_visibility="collapsed")
+        page = st.radio("Navigate", ("Overview", "Analyze", "Incidents", "Evidence"), label_visibility="collapsed", key="nav")
         where = "AWS backend (Sydney)" if "amazonaws.com" in settings.backend_url else "Local backend"
         st.markdown(f'<div class="side-status"><i></i>{where}</div>', unsafe_allow_html=True)
         if st.button("Check backend connection", use_container_width=True):
@@ -251,8 +283,13 @@ def render_analysis(settings: DashboardSettings) -> None:
     dataset = st.session_state.get("dataset")
     if isinstance(dataset, Dataset):
         st.success(f"Validated {dataset.filename}")
-        st.json(dataset.validation, expanded=False)
-        st.caption("Layer coverage is determined by the existing normalization and routing pipeline during analysis.")
+        facts = {"Records": dataset.validation.get("record_count"), "Format": dataset.validation.get("format"),
+                 "Size": f"{int(str(dataset.validation.get('size_bytes') or 0)) / 1024:.1f} KB"}
+        st.markdown(
+            '<div class="chips">' + "".join(f'<span class="chip"><b>{html.escape(str(value))}</b> {label}</span>'
+                                              for label, value in facts.items() if value is not None) + "</div>",
+            unsafe_allow_html=True,
+        )
         if st.button("Start analysis", type="primary"):
             try:
                 st.session_state["job"] = client(settings).start_analysis(dataset.dataset_id)
@@ -352,20 +389,33 @@ def render_job_results(settings: DashboardSettings, job: Job) -> None:
         chosen = ordered[labels.index(st.selectbox("Incident to walk through", labels))]
     render_walkthrough(chosen, artifacts)
     for item in incidents:
-        if st.button(f"Open: {incident_summary(item.payload)[:80]}", key=f"job-{item.artifact_id}"):
-            st.session_state["selected_incident_id"] = item.artifact_id
-            st.success("Incident selected. Open Evidence to inspect findings and cited events.")
+        st.button(f"Open: {incident_summary(item.payload)[:80]}", key=f"job-{item.artifact_id}", on_click=open_incident, args=(item.artifact_id,))
+
+
+def open_incident(artifact_id: str) -> None:
+    st.session_state["selected_incident_id"] = artifact_id
+    st.session_state["nav"] = "Evidence"
+
+
+SEVERITIES = ("", "critical", "error", "warning", "high", "medium", "low", "info", "debug", "unknown")
+EVENT_ID = re.compile(r"\(?\bevent-[0-9a-f]{12,}\b\)?")
+
+
+def tidy(text: str) -> str:
+    """Drop long event hashes from model prose; the evidence list below keeps every ID."""
+    return re.sub(r"\s{2,}", " ", EVENT_ID.sub("", text)).replace(" ,", ",").replace(" .", ".").strip()
 
 
 def render_incidents(settings: DashboardSettings) -> None:
+    severity, status, layer, sort = st.columns(4)
     filters = {
-        "severity": st.selectbox(
-            "Severity", ("", "critical", "error", "warning", "high", "medium", "low", "info", "debug", "unknown")
+        "severity": severity.selectbox("Severity", SEVERITIES, format_func=lambda v: display_label(v) if v else "Any"),
+        "status": status.selectbox("Status", ("", "open", "investigating", "resolved"), format_func=lambda v: display_label(v) if v else "Any"),
+        "layer": layer.selectbox(
+            "Layer", ("", "application", "database", "vm_guest_os", "host_hypervisor"), format_func=lambda v: friendly(v) if v else "Any"
         ),
-        "status": st.selectbox("Status", ("", "open", "investigating", "resolved")),
-        "layer": st.selectbox("Layer", ("", "application", "database", "vm_guest_os", "host_hypervisor")),
     }
-    sort_key = st.selectbox("Sort incidents by", ("timestamp", "severity", "summary"))
+    sort_key = sort.selectbox("Sort by", ("timestamp", "severity", "summary"), format_func=lambda v: "Newest first" if v == "timestamp" else display_label(v))
     offset = int(st.session_state.get("incident_offset", 0))
     try:
         with st.spinner("Loading incidents…"):
@@ -376,22 +426,20 @@ def render_incidents(settings: DashboardSettings) -> None:
     if not isinstance(page, Page) or not page.items:
         st.info("No incidents match the selected filters.")
         return
-    incidents = sorted(page.items, key=lambda item: str(item.payload.get(sort_key, "")))
+    incidents = sorted(page.items, key=lambda item: str(item.payload.get(sort_key, "")), reverse=sort_key == "timestamp")
+    st.caption(f"{page.total} incident{'s' if page.total != 1 else ''}")
     for item in incidents:
-        payload = item.payload
-        with st.expander(incident_summary(payload)):
-            st.write({key: payload.get(key) for key in ("severity", "timestamp", "layer", "status", "analysis_outcome")})
-            if st.button("Open incident", key=item.artifact_id):
-                st.session_state["selected_incident_id"] = item.artifact_id
-                st.success("Incident selected. Open Evidence to inspect findings and cited events.")
-    total = page.total
-    previous, next_page = st.columns(2)
-    if previous.button("Previous", disabled=offset == 0, use_container_width=True):
-        st.session_state["incident_offset"] = max(0, offset - 20)
-        st.rerun()
-    if next_page.button("Next", disabled=offset + 20 >= total, use_container_width=True):
-        st.session_state["incident_offset"] = offset + 20
-        st.rerun()
+        text, action = st.columns([12, 2], vertical_alignment="center")
+        text.markdown(incident_rows([item]), unsafe_allow_html=True)
+        action.button("Open →", key=item.artifact_id, on_click=open_incident, args=(item.artifact_id,), use_container_width=True)
+    if page.total > 20:
+        previous, next_page = st.columns(2)
+        if previous.button("Previous", disabled=offset == 0, use_container_width=True):
+            st.session_state["incident_offset"] = max(0, offset - 20)
+            st.rerun()
+        if next_page.button("Next", disabled=offset + 20 >= page.total, use_container_width=True):
+            st.session_state["incident_offset"] = offset + 20
+            st.rerun()
 
 
 def render_detail(settings: DashboardSettings) -> None:
@@ -407,65 +455,97 @@ def render_detail(settings: DashboardSettings) -> None:
         st.error(str(error))
         return
     payload = incident.payload
-    st.subheader(incident_summary(payload))
+    outcome = str(payload.get("analysis_outcome", "unknown"))
+    window = payload.get("time_window") if isinstance(payload.get("time_window"), dict) else {}
+    components = [str(item.get("component_id")) for item in payload.get("affected_components", []) if isinstance(item, dict)] if isinstance(payload.get("affected_components"), list) else []
+    title = f"Incident on {', '.join(dict.fromkeys(components[:3]))}" if components and scoped.report else incident_summary(payload)
+    layers = "".join(
+        f'<span class="layer-chip {layer_state(payload, identifier)}"><i></i>{name}<em>{html.escape(display_label(layer_state(payload, identifier)))}</em></span>'
+        for name, identifier in LAYERS
+    )
+    st.markdown(
+        f'<div class="incident-head"><div class="meta"><span class="pill {OUTCOME_PILL.get(outcome, "bad")}">{html.escape(friendly(outcome))}</span>'
+        f'<span class="pill sev">{html.escape(display_label(str(payload.get("severity", "unknown"))))}</span>'
+        f'<span class="when">{short_time(window.get("start"))} → {short_time(window.get("end"))} UTC</span></div>'
+        f'<h2>{html.escape(title)}</h2><div class="layers">{layers}</div></div>',
+        unsafe_allow_html=True,
+    )
     st.caption(f"Incident ID: {incident.artifact_id} · Analysis job: {incident.job_id}")
-    severity = str(payload.get("severity", "unknown"))
-    st.write(f"Severity: {display_label(severity)}")
-    outcome = payload.get("analysis_outcome")
-    if isinstance(outcome, str):
-        getattr(st, outcome_tone(outcome))(f"Analysis outcome: {display_label(outcome)}")
-    cards = st.columns(4)
-    for card, (name, identifier) in zip(cards, LAYERS, strict=True):
-        card.metric(name, display_label(layer_state(payload, identifier)))
+    reported = render_report(settings, payload, scoped.report)
     uncertainty = payload.get("uncertainty")
-    if isinstance(uncertainty, str) and uncertainty:
+    if not reported and isinstance(uncertainty, str) and uncertainty:
         st.warning(uncertainty)
-    render_report(settings, payload, scoped.report)
     st.subheader("How the agents worked it out")
     render_walkthrough(incident, job_artifacts)
-    render_timeline_and_graph(payload)
+    render_timeline(payload)
     st.subheader("Findings")
+    st.caption("What each specialist agent reported, in full.")
     if not scoped.findings:
         st.info("No specialist findings were persisted for this incident.")
     for finding in scoped.findings:
         with st.expander(incident_summary(finding.payload)):
             st.json(finding.payload, expanded=False)
     st.subheader("Evidence and provenance")
+    st.caption("The exact log lines and metrics the analysis cites, with where each one came from.")
     if not scoped.events:
         st.info("No persisted evidence is available for this incident.")
-    for event in scoped.events:
-        with st.expander(str(event.payload.get("event_id", event.artifact_id))):
-            st.json(event.payload, expanded=False)
+    for event in sorted(scoped.events, key=lambda item: str(item.payload.get("timestamp", ""))):
+        event_payload = event.payload
+        label = f"{short_time(event_payload.get('timestamp'))} · {friendly(str(event_payload.get('layer', '')))} · {str(event_payload.get('message', event_payload.get('event_id', '')))[:110]}"
+        with st.expander(label):
+            st.caption(str(event_payload.get("event_id", event.artifact_id)))
+            st.json(event_payload, expanded=False)
 
 
-def render_report(settings: DashboardSettings, incident: dict[str, object], persisted: Artifact | None = None) -> None:
+def card_list(title: str, items: list[str]) -> str:
+    rows = "".join(f"<li>{html.escape(item)}</li>" for item in items)
+    return f'<div class="rca-panel"><small>{title}</small><ul>{rows}</ul></div>'
+
+
+def render_report(settings: DashboardSettings, incident: dict[str, object], persisted: Artifact | None = None) -> bool:
     report_id = persisted.artifact_id if persisted else incident.get("report_id")
     if not isinstance(report_id, str):
         st.info("No RCA report was generated for this incident; see the analysis outcome above.")
-        return
+        return False
     try:
         report = persisted.payload if persisted else client(settings).report(report_id).payload
     except BackendClientError as error:
         st.error(str(error))
-        return
+        return False
     st.subheader("RCA report")
     render_root_cause(report)
-    root = report.get("probable_root_cause")
-    if isinstance(root, str):
-        st.warning(f"Probable root cause (hypothesis): {root}")
     confidence = report.get("confidence")
     if isinstance(confidence, dict):
         st.caption(f"Model confidence: {confidence.get('level', 'unknown')} ({confidence.get('score', 'n/a')})")
     elif confidence is not None:
         st.caption(f"Model confidence: {confidence}")
+    chain = [item for item in report.get("causal_chain", []) if isinstance(item, dict)] if isinstance(report.get("causal_chain"), list) else []
+    alternatives = [item for item in report.get("alternative_hypotheses", []) if isinstance(item, dict)] if isinstance(report.get("alternative_hypotheses"), list) else []
+    panels = []
+    if chain:
+        steps = "".join(f'<li><span>{index}</span>{html.escape(tidy(str(item.get("summary", ""))))}</li>' for index, item in enumerate(chain, 1))
+        panels.append(f'<div class="rca-panel chain"><small>How it happened</small><ol>{steps}</ol></div>')
+    side = []
+    if alternatives:
+        side.append(card_list("Ruled less likely", [f"{tidy(str(item.get('summary', '')))} ({_level(item.get('confidence'))})" for item in alternatives]))
     if isinstance(report.get("uncertainty"), str):
-        st.info(f"Uncertainty: {report['uncertainty']}")
-    st.json(report, expanded=False)
+        side.append(f'<div class="rca-panel unsure"><small>What it could not check</small><p>{html.escape(tidy(str(report["uncertainty"])))}</p></div>')
+    if side:
+        panels.append(f'<div class="stack">{"".join(side)}</div>')
+    if panels:
+        st.markdown(f'<div class="rca-grid">{"".join(panels)}</div>', unsafe_allow_html=True)
     exported = json.dumps(report, indent=2, sort_keys=True, default=str)
-    st.download_button("Download report JSON", exported, file_name=f"{report_id}.json", mime="application/json")
     rendered = report.get("markdown")
+    root = report.get("probable_root_cause")
     markdown = rendered if isinstance(rendered, str) else f"# RCA report\n\n## Probable root cause (hypothesis)\n\n{root or 'Not available'}\n\n## Evidence\n\n{exported}\n"
-    st.download_button("Download report Markdown", markdown, file_name=f"{report_id}.md", mime="text/markdown")
+    json_button, md_button, _ = st.columns([2, 2, 5])
+    json_button.download_button("Download JSON", exported, file_name=f"{report_id}.json", mime="application/json", use_container_width=True)
+    md_button.download_button("Download Markdown", markdown, file_name=f"{report_id}.md", mime="text/markdown", use_container_width=True)
+    return True
+
+
+def _level(value: object) -> str:
+    return str(value.get("level", "n/a")) if isinstance(value, dict) else "n/a"
 
 
 def render_walkthrough(incident: Artifact, job_artifacts: list[Artifact]) -> None:
@@ -487,11 +567,11 @@ def render_root_cause(report: dict[str, object]) -> None:
         return
     confidence = report.get("confidence")
     level = confidence.get("level") if isinstance(confidence, dict) else confidence
-    note = f" · confidence {html.escape(str(level))}" if level is not None else ""
+    note = f" (hypothesis) · confidence {html.escape(str(level))}" if level is not None else " (hypothesis)"
     fixes = [item for item in report.get("remediations", []) if isinstance(item, dict)] if isinstance(report.get("remediations"), list) else []
     rows = "".join(
-        f'<li><span class="fix-kind">{html.escape(str(item.get("kind", "")))}</span> {html.escape(str(item.get("action", "")))}'
-        f'<br><span class="fix-why">{html.escape(str(item.get("rationale", "")))}</span></li>'
+        f'<li><span class="fix-kind">{html.escape(str(item.get("kind", "")))}</span> {html.escape(tidy(str(item.get("action", ""))))}'
+        f'<br><span class="fix-why">{html.escape(tidy(str(item.get("rationale", ""))))}</span></li>'
         for item in fixes
     )
     fixes_html = f'<div class="rca-fixes"><small>Suggested fixes</small><ol>{rows}</ol></div>' if rows else ""
@@ -501,27 +581,18 @@ def render_root_cause(report: dict[str, object]) -> None:
     )
 
 
-def render_timeline_and_graph(payload: dict[str, object]) -> None:
+def render_timeline(payload: dict[str, object]) -> None:
     timeline = [item for item in payload.get("timeline", []) if isinstance(item, dict)] if isinstance(payload.get("timeline"), list) else []
-    st.subheader("UTC timeline")
+    st.subheader("Timeline")
     if not timeline:
         st.info("No canonical timeline is persisted for this incident.")
-    else:
-        ordered = sorted(timeline, key=lambda item: str(item.get("timestamp", "")))
-        figure = go.Figure(go.Scatter(x=[item.get("timestamp") for item in ordered], y=[item.get("layer", "event") for item in ordered], mode="markers", text=[item.get("summary", "") for item in ordered], hovertemplate="%{x}<br>%{y}<br>%{text}<extra></extra>"))
-        figure.update_layout(xaxis_title="UTC", yaxis_title="Layer", height=300)
-        st.plotly_chart(figure, use_container_width=True)
-        st.dataframe(ordered, use_container_width=True, hide_index=True)
-    chain = [item for item in payload.get("causal_chain", []) if isinstance(item, dict)] if isinstance(payload.get("causal_chain"), list) else []
-    st.subheader("Causal graph")
-    if not chain:
-        st.info("No persisted causal graph is available for this incident.")
         return
-    nodes = [str(item.get("cause_id", "cause")) for item in chain] + [str(chain[-1].get("effect_id", "effect"))]
-    graph = go.Figure(go.Scatter(x=list(range(len(nodes))), y=[0] * len(nodes), mode="lines+markers+text", text=nodes, textposition="top center", hovertemplate="%{text}<extra></extra>"))
-    graph.update_layout(xaxis=dict(visible=False), yaxis=dict(visible=False), height=220)
-    st.plotly_chart(graph, use_container_width=True)
-    st.dataframe(chain, use_container_width=True, hide_index=True)
+    ordered = sorted(timeline, key=lambda item: str(item.get("timestamp", "")))
+    rows = "".join(
+        f'<li><time>{html.escape(str(item.get("timestamp", ""))[11:19])}</time><span>{html.escape(tidy(str(item.get("summary", ""))))}</span></li>'
+        for item in ordered
+    )
+    st.markdown(f'<ol class="rca-timeline">{rows}</ol>', unsafe_allow_html=True)
 
 
 render()
