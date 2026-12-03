@@ -49,6 +49,9 @@ cloudrca-worker = "cloudrca_backend.worker:main"
 [tool.setuptools.packages.find]
 where = ["src", "backend/src"]
 
+[tool.setuptools.package-data]
+cloudrca_backend = ["web/*"]
+
 [tool.pytest.ini_options]
 addopts = "-q"
 pythonpath = ["."]
