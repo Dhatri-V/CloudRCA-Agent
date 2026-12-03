@@ -200,7 +200,7 @@ locals {
     { name = "CLOUDRCA_GLM_BASE_URL", value = "https://openrouter.ai/api/v1" },
     { name = "CLOUDRCA_GLM_MODEL", value = var.main_rca_model },
     { name = "CLOUDRCA_GLM_API_KEY_ENV", value = "OPENROUTER_API_KEY" },
-    { name = "CLOUDRCA_MAIN_RCA_TIMEOUT_SECONDS", value = "180" },
+    { name = "CLOUDRCA_MAIN_RCA_TIMEOUT_SECONDS", value = "300" },
     { name = "CLOUDRCA_MAIN_RCA_MAX_EVENTS", value = "100" },
     { name = "CLOUDRCA_MAIN_RCA_MAX_PROMPT_CHARACTERS", value = "50000" },
     { name = "CLOUDRCA_MAIN_RCA_MAX_REPAIR_ATTEMPTS", value = "2" },
