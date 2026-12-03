@@ -2,12 +2,22 @@
 # Build the three service images inside AWS (CodeBuild) and roll out the stack with Terraform.
 # Only a small source zip is uploaded, so this works on slow connections.
 # Usage (from anywhere):  AWS_PROFILE=cloudrca-deploy deployment/deploy.sh
+#   or, with an `aws login` session:  deployment/deploy.sh --login cloudrca-login
+#   (--login exports that session's short-lived credentials for this run, since Terraform cannot read login profiles)
 # Terraform shows its plan and asks before creating or changing anything.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 repo_root="$(cd "$here/.." && pwd)"
-profile="${AWS_PROFILE:-cloudrca-deploy}"
+if [ "${1:-}" = "--login" ]; then
+  eval "$(aws configure export-credentials --profile "${2:?name the aws login profile}" --format env)"
+  unset AWS_PROFILE
+  profile=""
+else
+  profile="${AWS_PROFILE:-cloudrca-deploy}"
+fi
+export AWS_REGION="${AWS_REGION:-ap-southeast-2}"
+aws_profile=(); [ -n "$profile" ] && aws_profile=(--profile "$profile")
 tag="$(git -C "$repo_root" rev-parse --short HEAD)"
 tf_vars=(-var "aws_profile=$profile" -var "image_tag=$tag")
 
@@ -25,13 +35,13 @@ echo "Step 2/4: upload the source zip"
 zip_file="$(mktemp -d)/source.zip"
 git -C "$repo_root" ls-files -co --exclude-standard -- pyproject.toml uv.lock README.md src backend/src config \
   streamlit_app.py .streamlit deployment/Dockerfile .dockerignore | (cd "$repo_root" && zip -q "$zip_file" -@)
-aws s3 cp "$zip_file" "s3://$bucket/source.zip" --profile "$profile" --region "$region" --only-show-errors
+aws s3 cp "$zip_file" "s3://$bucket/source.zip" ${aws_profile[@]+"${aws_profile[@]}"} --region "$region" --only-show-errors
 
 echo "Step 3/4: build and push images in CodeBuild (tag $tag)"
-build_id="$(aws codebuild start-build --project-name cloudrca-images --profile "$profile" --region "$region" \
+build_id="$(aws codebuild start-build --project-name cloudrca-images ${aws_profile[@]+"${aws_profile[@]}"} --region "$region" \
   --environment-variables-override "name=IMAGE_TAG,value=$tag" --query build.id --output text)"
 while true; do
-  status="$(aws codebuild batch-get-builds --ids "$build_id" --profile "$profile" --region "$region" --query 'builds[0].buildStatus' --output text)"
+  status="$(aws codebuild batch-get-builds --ids "$build_id" ${aws_profile[@]+"${aws_profile[@]}"} --region "$region" --query 'builds[0].buildStatus' --output text)"
   [ "$status" != "IN_PROGRESS" ] && break
   sleep 20
 done
@@ -39,4 +49,6 @@ done
 
 echo "Step 4/4: create or update everything else"
 terraform apply "${tf_vars[@]}"
-echo "Dashboard: $(terraform output -raw app_url)"
+url="$(terraform output -raw app_url)"
+echo "Console:   $url/ui/"
+echo "Dashboard: $url"
