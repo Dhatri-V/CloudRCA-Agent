@@ -9,10 +9,20 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 repo_root="$(cd "$here/.." && pwd)"
+login_profile=""
+# Login sessions hand out short-lived credentials, so load them again during and after the long image build.
+refresh_credentials() {
+  [ -n "$login_profile" ] || return 0
+  local exported
+  exported="$(aws configure export-credentials --profile "$login_profile" --format env)" \
+    || { echo "AWS sign-in expired; run: aws login --profile $login_profile"; exit 1; }
+  eval "$exported"
+}
 if [ "${1:-}" = "--login" ]; then
-  eval "$(aws configure export-credentials --profile "${2:?name the aws login profile}" --format env)"
+  login_profile="${2:?name the aws login profile}"
   unset AWS_PROFILE
   profile=""
+  refresh_credentials
 else
   profile="${AWS_PROFILE:-cloudrca-deploy}"
 fi
@@ -41,6 +51,7 @@ echo "Step 3/4: build and push images in CodeBuild (tag $tag)"
 build_id="$(aws codebuild start-build --project-name cloudrca-images ${aws_profile[@]+"${aws_profile[@]}"} --region "$region" \
   --environment-variables-override "name=IMAGE_TAG,value=$tag" --query build.id --output text)"
 while true; do
+  refresh_credentials
   status="$(aws codebuild batch-get-builds --ids "$build_id" ${aws_profile[@]+"${aws_profile[@]}"} --region "$region" --query 'builds[0].buildStatus' --output text)"
   [ "$status" != "IN_PROGRESS" ] && break
   sleep 20
@@ -48,6 +59,7 @@ done
 [ "$status" = "SUCCEEDED" ] || { echo "Image build $build_id ended with $status; see /codebuild/cloudrca-images logs"; exit 1; }
 
 echo "Step 4/4: create or update everything else"
+refresh_credentials
 terraform apply "${tf_vars[@]}"
 url="$(terraform output -raw app_url)"
 echo "Console:   $url/ui/"
