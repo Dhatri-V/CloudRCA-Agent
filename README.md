@@ -97,6 +97,52 @@ Run the deterministic evaluation coverage scorecard with:
 
 The scorecard reports which pipeline stages have deterministic fixture coverage. It deliberately does **not** claim root-cause accuracy, precision, recall, F1, live-provider latency, or model-token cost: there is no end-to-end labeled RCA ground truth in the repository and CI does not call live providers. Do not present those metrics without collecting the required labeled data and measurements.
 
+## Cloud architecture on AWS
+
+CloudRCA-Agent also runs on AWS: the same app deployed on AWS as microservices with Terraform ([`deployment/`](deployment/README.md)).
+
+**What runs on AWS**
+
+- **ECS Fargate** services: `api` (FastAPI + browser console at `/ui`), `worker` (runs RCA jobs), `dashboard` (Streamlit).
+- **Fargate Spot** workers, scaled on **SQS** queue depth; failed jobs go to a **dead-letter queue**.
+- **Application Load Balancer**, locked to the owner's IP.
+- **RDS PostgreSQL** for jobs and results; **S3** for uploaded datasets and reports.
+- **Secrets Manager** for LLM keys; **ECR + CodeBuild** build and store the images.
+- **CloudWatch** dashboard, 6 alarms, and **SNS** email alerts.
+- Everything is defined in **Terraform**.
+
+**Region.** Deployed in `ap-southeast-2` (Sydney), because the organization's SCP blocks `ap-south-1` and `us-east-1`. The design targets Mumbai (`ap-south-1`).
+
+**Cost.**
+
+| Version | Monthly cost |
+| --- | --- |
+| Full design | $212.01 |
+| Optimized design (−42.9%) | $121.05 |
+| Demo-size stack (AWS Pricing Calculator) | $51.97 |
+
+**Disaster recovery.**
+
+| Failure | Recovery | RPO | RTO |
+| --- | --- | --- | --- |
+| Task crash | ECS restarts the task; the job stays in SQS | 0 | ~1 min |
+| Availability Zone loss | Tasks reschedule in the other AZ | — | 2–5 min |
+| Region loss | Backup and restore in another region | 15 min | ~1 h |
+
+**Single points of failure.** The LLM provider, the single-AZ RDS instance, the single region, and (in the full design) the NAT gateway.
+
+**Deploy, pause, resume** (run by the owner; these change AWS):
+
+```bash
+deployment/deploy.sh --login cloudrca-login
+deployment/pause.sh
+deployment/pause.sh resume
+```
+
+**Live result.** Run against a Splitwise app on EC2 under load, CloudRCA traced 68 SQLite 500 errors to **CPU credit exhaustion** on the burstable instance (confidence 0.88) and proposed 5 evidence-backed fixes.
+
+**Credit.** The early API/persistence layer, the main RCA agent, report rendering, and the RAG modules were written by Dhyan S Kanapadi.
+
 ## Limitations
 
 - Input is uploaded data, not a live CloudWatch/AWS integration.
