@@ -206,7 +206,7 @@ locals {
     { name = "CLOUDRCA_QWEN_BASE_URL", value = "https://openrouter.ai/api/v1" },
     { name = "CLOUDRCA_QWEN_MODEL", value = var.specialist_model },
     { name = "CLOUDRCA_QWEN_API_KEY_ENV", value = "OPENROUTER_API_KEY" },
-    { name = "CLOUDRCA_SPECIALIST_TIMEOUT_SECONDS", value = "180" },
+    { name = "CLOUDRCA_SPECIALIST_TIMEOUT_SECONDS", value = "600" },
     { name = "CLOUDRCA_SPECIALIST_MAX_EVENTS", value = "100" },
     { name = "CLOUDRCA_SPECIALIST_MAX_PROMPT_CHARACTERS", value = "50000" },
     { name = "CLOUDRCA_SPECIALIST_MAX_REPAIR_ATTEMPTS", value = "2" },
@@ -234,7 +234,7 @@ locals {
       secrets     = []
     }
     worker = {
-      cpu         = 512, memory = 1024, port = null, role = aws_iam_role.worker.arn, spot = true
+      cpu         = 512, memory = 1024, port = null, role = aws_iam_role.worker.arn, spot = false # Spot reclaims tasks mid-analysis; flip to true for cheap batch use
       environment = concat(local.queue_env, local.llm_env)
       secrets = concat(local.database_secret, [
         { name = "OPENROUTER_API_KEY", valueFrom = aws_secretsmanager_secret.llm_api_key.arn },

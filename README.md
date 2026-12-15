@@ -104,7 +104,7 @@ CloudRCA-Agent also runs on AWS: the same app deployed on AWS as microservices w
 **What runs on AWS**
 
 - **ECS Fargate** services: `api` (FastAPI + browser console at `/ui`), `worker` (runs RCA jobs), `dashboard` (Streamlit).
-- **Fargate Spot** workers, scaled on **SQS** queue depth; failed jobs go to a **dead-letter queue**.
+- **Fargate** workers (Spot optional), scaled on **SQS** queue depth; failed jobs go to a **dead-letter queue**.
 - **Application Load Balancer**, locked to the owner's IP.
 - **RDS PostgreSQL** for jobs and results; **S3** for uploaded datasets and reports.
 - **Secrets Manager** for LLM keys; **ECR + CodeBuild** build and store the images.

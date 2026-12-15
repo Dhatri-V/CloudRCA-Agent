@@ -26,7 +26,7 @@ Postgres and ElasticMQ (an SQS-compatible queue) stand in for RDS and SQS. The w
 
 ## 2. Deploy to AWS (trimmed demo stack)
 
-Creates in one region: VPC (2 public + 2 isolated subnets, no NAT gateway), ALB, ECS Fargate cluster (API and dashboard on Fargate, worker on Fargate Spot, ARM64), ECR repositories, SQS queue + dead-letter queue, RDS PostgreSQL `db.t4g.micro` single-AZ, Secrets Manager, CloudWatch logs and a failed-jobs alarm.
+Creates in one region: VPC (2 public + 2 isolated subnets, no NAT gateway), ALB, ECS Fargate cluster (API, dashboard and worker on Fargate, ARM64; the worker can be switched to Fargate Spot), ECR repositories, SQS queue + dead-letter queue, RDS PostgreSQL `db.t4g.micro` single-AZ, Secrets Manager, CloudWatch logs and a failed-jobs alarm.
 
 1. An AWS CLI profile that can create these resources, named `cloudrca-deploy` (or set `AWS_PROFILE`). The read-only collector profile cannot deploy.
 2. `deployment/terraform/terraform.tfvars` (gitignored):
