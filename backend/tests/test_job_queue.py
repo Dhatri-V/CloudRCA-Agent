@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,7 @@ class MemoryQueue:
     def __init__(self, fail_send: bool = False) -> None:
         self.fail_send, self.sent, self.deleted, self.pending = fail_send, [], [], []  # type: ignore[var-annotated]
         self.released: list[str] = []
+        self.extended: list[tuple[str, int]] = []
 
     def send(self, job_id: str) -> None:
         if self.fail_send:
@@ -31,6 +33,9 @@ class MemoryQueue:
 
     def release(self, receipt: str) -> None:
         self.released.append(receipt)
+
+    def extend(self, receipt: str, seconds: int) -> None:
+        self.extended.append((receipt, seconds))
 
     def ready(self) -> bool:
         return True
@@ -88,6 +93,35 @@ def test_job_received_after_stop_is_handed_back_not_run(tmp_path: Path) -> None:
     assert queue.released == [f"r-{job.job_id}"] and queue.deleted == []
 
 
+def test_long_job_keeps_its_message_hidden_until_it_finishes(tmp_path: Path) -> None:
+    repository, queue = JobRepository(tmp_path / "api.sqlite3"), MemoryQueue()
+    job = repository.create({})
+
+    def slow_runner(payload: dict[str, object]) -> AnalysisResult:
+        time.sleep(0.2)  # several heartbeats long
+        return finding_runner(payload)
+
+    process(QueuedJob(job.job_id, "r1", receive_count=1), repository, slow_runner, queue, heartbeat_seconds=0.05)
+    stored = repository.get(job.job_id)
+    assert stored is not None and stored.status is JobStatus.COMPLETED
+    assert len(queue.extended) >= 2 and all(entry == ("r1", 1) for entry in queue.extended)
+    beats = len(queue.extended)
+    time.sleep(0.15)
+    assert len(queue.extended) == beats and queue.deleted == ["r1"]  # heartbeat stopped once the job finished
+
+
+def test_heartbeat_failure_does_not_stop_the_job(tmp_path: Path) -> None:
+    class FlakyQueue(MemoryQueue):
+        def extend(self, receipt: str, seconds: int) -> None:
+            raise ConnectionError("sqs blip")
+
+    repository, queue = JobRepository(tmp_path / "api.sqlite3"), FlakyQueue()
+    job = repository.create({})
+    process(QueuedJob(job.job_id, "r1", receive_count=1), repository, lambda p: time.sleep(0.12) or finding_runner(p), queue, heartbeat_seconds=0.03)
+    stored = repository.get(job.job_id)
+    assert stored is not None and stored.status is JobStatus.COMPLETED and queue.deleted == ["r1"]
+
+
 def test_malformed_message_is_dropped(tmp_path: Path) -> None:
     queue = MemoryQueue()
     process(QueuedJob("", "bad", receive_count=1), JobRepository(tmp_path / "api.sqlite3"), finding_runner, queue)
@@ -128,4 +162,6 @@ def test_sqs_queue_sends_only_the_job_id_and_parses_messages() -> None:
     assert client.calls[-1] == ("delete", {"QueueUrl": "https://sqs.example/q", "ReceiptHandle": "h1"})
     queue.release("h1")
     assert client.calls[-1] == ("visibility", {"QueueUrl": "https://sqs.example/q", "ReceiptHandle": "h1", "VisibilityTimeout": 0})
+    queue.extend("h1", 900)
+    assert client.calls[-1] == ("visibility", {"QueueUrl": "https://sqs.example/q", "ReceiptHandle": "h1", "VisibilityTimeout": 900})
     assert queue.ready() is False

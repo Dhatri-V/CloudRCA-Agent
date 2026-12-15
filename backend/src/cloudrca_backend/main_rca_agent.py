@@ -490,7 +490,7 @@ class MainRcaAgent:
         correlation_id = request.correlation_id or str(uuid4())
         started, repairs, usage, session_id = self._clock(), 0, TokenUsage(), None
         prompt = build_main_rca_prompt(request, self._config.prompt_version)
-        if len(prompt) > self._config.max_prompt_characters:
+        if len(prompt.encode()) > self._config.max_prompt_characters:  # bytes: Linux caps one CLI argument at 128 KiB
             raise MainRcaError(SpecialistFailureCode.CONTEXT_LIMIT, "main RCA prompt exceeds configured context limit")
         try:
             with self._transport.session(self._config, correlation_id) as session:

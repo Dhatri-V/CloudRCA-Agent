@@ -27,6 +27,10 @@ class JobQueue(Protocol):
         """Make a received job visible again right away, for another worker."""
         ...
 
+    def extend(self, receipt: str, seconds: int) -> None:
+        """Keep a received job hidden from other workers for this many more seconds."""
+        ...
+
     def ready(self) -> bool: ...
 
 
@@ -62,7 +66,10 @@ class SqsJobQueue:
         self.client.delete_message(QueueUrl=self.queue_url, ReceiptHandle=receipt)
 
     def release(self, receipt: str) -> None:
-        self.client.change_message_visibility(QueueUrl=self.queue_url, ReceiptHandle=receipt, VisibilityTimeout=0)
+        self.extend(receipt, 0)
+
+    def extend(self, receipt: str, seconds: int) -> None:
+        self.client.change_message_visibility(QueueUrl=self.queue_url, ReceiptHandle=receipt, VisibilityTimeout=seconds)
 
     def ready(self) -> bool:
         try:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import signal
+import threading
 from collections.abc import Callable
 from types import FrameType
 
@@ -15,9 +16,21 @@ from .job_queue import JobQueue, QueuedJob, SqsJobQueue
 
 logger = structlog.get_logger(__name__)
 INTERRUPTED = "worker stopped before the analysis finished; retry the job"
+HEARTBEAT_SECONDS = 300  # renew well before the extended visibility (3x this) runs out
 
 
-def process(job: QueuedJob, repository: JobRepository, runner: AnalysisRunner, queue: JobQueue) -> None:
+def _keep_hidden(queue: JobQueue, receipt: str, done: threading.Event, every: float) -> None:
+    """While a job runs, keep its message invisible so no other worker takes it and marks it interrupted."""
+    while not done.wait(every):
+        try:
+            queue.extend(receipt, int(every * 3) or 1)
+        except Exception:
+            logger.warning("analysis_job_heartbeat_failed", exc_info=True)
+
+
+def process(
+    job: QueuedJob, repository: JobRepository, runner: AnalysisRunner, queue: JobQueue, heartbeat_seconds: float = HEARTBEAT_SECONDS
+) -> None:
     """Run one queued job, then remove its message. A redelivered message for a job left running means its worker died."""
     if job.job_id:
         current = repository.get(job.job_id)
@@ -25,7 +38,14 @@ def process(job: QueuedJob, repository: JobRepository, runner: AnalysisRunner, q
             repository.transition(job.job_id, JobStatus.FAILED, INTERRUPTED)
             logger.warning("analysis_job_interrupted", job_id=job.job_id)
         else:
-            execute_job(repository, runner, job.job_id)
+            done = threading.Event()
+            heartbeat = threading.Thread(target=_keep_hidden, args=(queue, job.receipt, done, heartbeat_seconds), daemon=True)
+            heartbeat.start()
+            try:
+                execute_job(repository, runner, job.job_id)
+            finally:
+                done.set()
+                heartbeat.join()
     queue.delete(job.receipt)
 
 
