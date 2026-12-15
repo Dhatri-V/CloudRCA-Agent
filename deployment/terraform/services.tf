@@ -61,6 +61,21 @@ resource "aws_lb_listener_rule" "api" {
   }
 }
 
+# The browser console is served by the API service; an ALB rule takes at most five path patterns.
+resource "aws_lb_listener_rule" "console" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 11
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.api.arn
+  }
+  condition {
+    path_pattern {
+      values = ["/ui", "/ui/*"]
+    }
+  }
+}
+
 # ---------- IAM: one execution role, one least-privilege role per service ----------
 
 data "aws_iam_policy_document" "ecs_assume" {
